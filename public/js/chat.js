@@ -7,6 +7,7 @@ let nombre = null;      // nombre ya aceptado por el servidor
 let intento = null;     // nombre que se esta intentando usar
 let destino = null;     // si no es null, el mensaje es privado
 let reconectando = false;
+let ultimaLista = []; // ultima lista de usuarios (puede llegar antes que la bienvenida)
 let reingresando = false; // true mientras intentamos volver a entrar tras una caida
 
 export function iniciarChat() {
@@ -17,7 +18,6 @@ export function iniciarChat() {
     conectar();
   });
   $("#chat-form").addEventListener("submit", enviar);
-  $("#chat-para").addEventListener("change", (e) => elegirDestino(e.target.value || null));
 }
 
 function conectar() {
@@ -52,6 +52,7 @@ function recibir(msg) {
       reingresando = false;
       nombre = msg.origen;
       $("#chat-yo").textContent = nombre;
+      dibujarUsuarios(ultimaLista.includes(nombre) ? ultimaLista : [...ultimaLista, nombre]);
       $("#chat-entrada").hidden = true;
       $("#chat-sala").hidden = false;
       mostrarAviso(null);
@@ -83,24 +84,34 @@ function enviar(evento) {
 }
 
 function dibujarUsuarios(lista) {
-  if (destino && !lista.includes(destino)) elegirDestino(null);
-  $("#chat-para").replaceChildren(
-    el("option", { value: "" }, "Todos"),
-    ...lista.filter((u) => u !== nombre).map((u) => el("option", { value: u, selected: u === destino }, u))
-  );
+  ultimaLista = lista;
+  if (!nombre) return; // se dibuja cuando llegue la bienvenida
+  if (destino && !lista.includes(destino)) destino = null;
+
   $("#chat-usuarios").replaceChildren(
     ...lista.map((usuario) =>
       usuario === nombre
         ? el("span", { class: "usuario yo" }, `${usuario} (tú)`)
-        : el("button", { class: "usuario" + (usuario === destino ? " elegido" : ""), onclick: () => elegirDestino(usuario === destino ? null : usuario) }, usuario)
+        : el("button", { class: "usuario", "data-usuario": usuario, onclick: () => elegirDestino(usuario) }, usuario)
     )
   );
+  $("#chat-para").replaceChildren(
+    el("button", { type: "button", class: "chip", onclick: () => elegirDestino(null) }, "Todos"),
+    ...lista.filter((u) => u !== nombre).map((u) => el("button", { type: "button", class: "chip", "data-usuario": u, onclick: () => elegirDestino(u) }, u))
+  );
+  marcarDestino();
 }
 
 function elegirDestino(usuario) {
   destino = usuario;
-  $("#chat-para").value = usuario ?? "";
-  document.querySelectorAll("#chat-usuarios .usuario").forEach((b) => b.classList.toggle("elegido", b.textContent === usuario));
+  marcarDestino();
+  $("#chat-texto").focus();
+}
+
+function marcarDestino() {
+  document.querySelectorAll("#chat-para .chip").forEach((b) => b.classList.toggle("activo", (b.dataset.usuario ?? null) === destino));
+  document.querySelectorAll("#chat-usuarios .usuario").forEach((b) => b.classList.toggle("elegido", b.dataset.usuario === destino));
+  $("#chat-texto").placeholder = destino ? `Mensaje privado para ${destino}` : "Mensaje para todos";
 }
 
 function agregarMensaje(msg) {

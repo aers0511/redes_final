@@ -24,6 +24,7 @@ const unir = (base, nombre) => (base === "/" ? "" : base) + "/" + nombre;
 async function cargar() {
   const filas = $("#drive-lista");
   dibujarRuta();
+  filas.replaceChildren(el("div", { class: "cargando", role: "status", "aria-label": "Cargando" }));
   try {
     const archivos = await api(`/api/drive?ruta=${encodeURIComponent(ruta)}`);
     cargado = true;

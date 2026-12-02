@@ -98,8 +98,13 @@ function crearMarco(html) {
   marco.srcdoc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><base target="_blank"><style>body{margin:0;font:15px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}img{max-width:100%;height:auto}</style>${html}`;
   marco.addEventListener("load", () => {
     const alto = () => (marco.style.height = marco.contentDocument.documentElement.scrollHeight + "px");
+    // ocultar imagenes rotas o de 1 pixel (rastreo) para que no salgan como link o icono roto
+    marco.contentDocument.querySelectorAll("img").forEach((i) => {
+      if (i.complete && i.naturalWidth <= 1) i.style.display = "none";
+      i.addEventListener("error", () => { i.style.display = "none"; alto(); });
+      i.addEventListener("load", alto);
+    });
     alto();
-    marco.contentDocument.querySelectorAll("img").forEach((i) => i.addEventListener("load", alto));
   });
   return marco;
 }
