@@ -33,14 +33,20 @@ class SesionChat {
     this.hub.entrar(nombre, this.canal);
     this.nombre = nombre;
     this.canal.enviar(MensajeDTO.bienvenida(nombre));
+    this.hub.enviarGruposA(nombre); // grupos a los que ya pertenecia (si se reconecta)
   }
 
   _procesar(datos) {
+    if (datos.tipo === "grupo_crear") return this.hub.crearGrupo(this.nombre, datos.nombre, datos.miembros);
+    if (datos.tipo === "grupo_salir") return this.hub.salirGrupo(this.nombre, datos.grupo);
+
     const texto = String(datos.texto ?? "").trim();
     if (!texto) return;
     if (texto.length > MAX_TEXTO) throw new ValidacionError(`Máximo ${MAX_TEXTO} caracteres`);
 
-    if (datos.tipo === "privado") {
+    if (datos.tipo === "grupo") {
+      this.hub.mensajeGrupo(this.nombre, datos.grupo, texto);
+    } else if (datos.tipo === "privado") {
       this.hub.privado(this.nombre, String(datos.destino ?? ""), texto);
     } else {
       this.hub.publico(this.nombre, texto); // "publico" y "texto" (nc) llegan aqui

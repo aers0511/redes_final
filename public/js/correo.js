@@ -1,15 +1,19 @@
 // correo.js - bandeja, lector y redactar
 import { api, postFormulario } from "./api.js";
 import { el, avisar, formatoFecha } from "./dom.js";
+import { leer, guardar } from "./almacen.js";
 
 const $ = (s) => document.querySelector(s);
-let protocolo = "imap";
+let protocolo = leer("ns:protocolo") === "pop3" ? "pop3" : "imap";
 let cargado = false;
 
 export function iniciarCorreo() {
+  document.querySelectorAll("[data-protocolo]").forEach((b) => b.classList.toggle("activo", b.dataset.protocolo === protocolo));
+  $("#correo-filtro").addEventListener("input", filtrar);
   document.querySelectorAll("[data-protocolo]").forEach((boton) =>
     boton.addEventListener("click", () => {
       protocolo = boton.dataset.protocolo;
+      guardar("ns:protocolo", protocolo);
       document.querySelectorAll("[data-protocolo]").forEach((b) => b.classList.toggle("activo", b === boton));
       cargarBandeja();
     })
@@ -36,13 +40,19 @@ async function cargarBandeja() {
       return;
     }
     lista.replaceChildren(...correos.map(crearItem));
+    filtrar();
   } catch (error) {
     lista.replaceChildren(el("li", { class: "vacio" }, error.message));
   }
 }
 
+function filtrar() {
+  const q = $("#correo-filtro").value.trim().toLowerCase();
+  document.querySelectorAll("#correo-lista li[data-buscar]").forEach((li) => (li.hidden = !li.dataset.buscar.includes(q)));
+}
+
 function crearItem(correo) {
-  const item = el("li", { tabindex: "0" },
+  const item = el("li", { tabindex: "0", "data-buscar": `${correo.de} ${correo.asunto}`.toLowerCase() },
     el("div", { class: "de" }, correo.de || "Sin remitente"),
     el("div", { class: "asunto" }, correo.asunto),
     el("div", { class: "fecha" }, formatoFecha(correo.fecha))

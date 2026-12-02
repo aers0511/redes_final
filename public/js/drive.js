@@ -13,6 +13,25 @@ export function iniciarDrive() {
   $("#drive-subir").addEventListener("change", subirArchivo);
   $("#drive-carpeta").addEventListener("click", () => $("#dlg-carpeta").showModal());
   $("#form-carpeta").addEventListener("submit", crearCarpeta);
+  $("#drive-filtro").addEventListener("input", filtrar);
+
+  // arrastrar y soltar un archivo para subirlo
+  const vista = $("#vista-drive");
+  let capas = 0;
+  vista.addEventListener("dragenter", (e) => { if (e.dataTransfer?.types.includes("Files")) { capas++; $("#drive-soltar").hidden = false; } });
+  vista.addEventListener("dragleave", () => { if (--capas <= 0) { capas = 0; $("#drive-soltar").hidden = true; } });
+  vista.addEventListener("dragover", (e) => e.preventDefault());
+  vista.addEventListener("drop", (e) => {
+    e.preventDefault();
+    capas = 0;
+    $("#drive-soltar").hidden = true;
+    if (e.dataTransfer.files[0]) subir(e.dataTransfer.files[0]);
+  });
+}
+
+function filtrar() {
+  const q = $("#drive-filtro").value.trim().toLowerCase();
+  document.querySelectorAll("#drive-lista .fila").forEach((f) => (f.hidden = !f.dataset.buscar.includes(q)));
 }
 
 export function mostrarDrive() {
@@ -28,6 +47,7 @@ async function cargar() {
   try {
     const archivos = await api(`/api/drive?ruta=${encodeURIComponent(ruta)}`);
     cargado = true;
+    $("#drive-filtro").value = "";
     filas.replaceChildren(
       ...(archivos.length ? archivos.map(crearFila) : [el("p", { class: "vacio" }, "Esta carpeta está vacía. Sube un archivo para empezar.")])
     );
@@ -63,7 +83,7 @@ function crearFila(archivo) {
   }
   opciones.append(el("button", { class: "texto borrar", onclick: () => borrar(archivo, rutaCompleta) }, "Eliminar"));
 
-  return el("div", { class: "fila" },
+  return el("div", { class: "fila", "data-buscar": archivo.nombre.toLowerCase() },
     el("div", { class: "nombre" }, icono(archivo.esCarpeta ? ICONO_CARPETA : ICONO_ARCHIVO), nombre),
     el("div", { class: "dato" }, archivo.esCarpeta ? "" : formatoTamano(archivo.tamano)),
     el("div", { class: "dato" }, formatoFecha(archivo.modificado)),
@@ -73,7 +93,11 @@ function crearFila(archivo) {
 
 async function subirArchivo(evento) {
   const entrada = evento.target;
-  const archivo = entrada.files[0];
+  await subir(entrada.files[0]);
+  entrada.value = "";
+}
+
+async function subir(archivo) {
   if (!archivo) return;
   const datos = new FormData();
   datos.append("ruta", ruta);
@@ -85,8 +109,6 @@ async function subirArchivo(evento) {
     cargar();
   } catch (error) {
     avisar(error.message, true);
-  } finally {
-    entrada.value = "";
   }
 }
 
