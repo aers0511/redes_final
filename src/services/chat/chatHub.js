@@ -4,10 +4,15 @@ const crypto = require("crypto");
 const MensajeDTO = require("../../dto/mensaje.dto");
 const { ValidacionError } = require("../../domain/excepciones");
 
+// tiempo que se espera antes de sacar a alguien de sus grupos: así recargar la página
+// (que corta y vuelve a abrir el WebSocket) no te expulsa de ellos
+const GRACIA_GRUPOS_MS = 8000;
+
 class ChatHub {
   constructor() {
     this.conectados = new Map(); // nombre en minusculas -> { nombre, canal }
     this.grupos = new Map();     // id -> { id, nombre, creador, miembros: [nombres] }
+    this.saliendo = new Map();   // nombre en minusculas -> temporizador para quitarlo de sus grupos
   }
 
   entrar(nombre, canal) {
@@ -15,15 +20,39 @@ class ChatHub {
     if (this.conectados.has(clave)) {
       throw new ValidacionError(`El nombre "${nombre}" ya está en uso`);
     }
+    const reanudada = this.saliendo.has(clave); // volvio a tiempo (recarga): conserva sus chats
+    clearTimeout(this.saliendo.get(clave));
+    this.saliendo.delete(clave);
     this.conectados.set(clave, { nombre, canal });
     this._difundir(MensajeDTO.sistema(`${nombre} entró al chat`));
     this._difundir(MensajeDTO.usuarios(this.usuarios()));
+    return reanudada;
   }
 
   salir(nombre) {
     if (!this.conectados.delete(nombre.toLowerCase())) return;
     this._difundir(MensajeDTO.sistema(`${nombre} salió del chat`));
     this._difundir(MensajeDTO.usuarios(this.usuarios()));
+
+    const clave = nombre.toLowerCase();
+    const temporizador = setTimeout(() => {
+      this.saliendo.delete(clave);
+      this._quitarDeGrupos(nombre);
+      this._difundir(MensajeDTO.salio(nombre)); // todos borran su chat privado con esa persona
+    }, GRACIA_GRUPOS_MS);
+    temporizador.unref?.();
+    this.saliendo.set(clave, temporizador);
+  }
+
+  // saca a un usuario desconectado de todos sus grupos; el grupo sin miembros se elimina
+  _quitarDeGrupos(nombre) {
+    if (this.conectados.has(nombre.toLowerCase())) return;
+    for (const grupo of this.gruposDe(nombre)) {
+      grupo.miembros = grupo.miembros.filter((m) => m.toLowerCase() !== nombre.toLowerCase());
+      if (grupo.miembros.length === 0) { this.grupos.delete(grupo.id); continue; }
+      this._difundirGrupo(grupo, MensajeDTO.sistema(`${nombre} salió del grupo (se desconectó)`, grupo.id));
+      this._enviarGrupos(grupo.miembros);
+    }
   }
 
   publico(origen, texto) {

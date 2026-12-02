@@ -132,14 +132,25 @@ function recibir(msg) {
       reingresando = false;
       reintentos = 0;
       nombre = msg.origen;
+      if (!msg.reanudada) borrarTodo(); // si estuvo desconectado más del tiempo de gracia, pierde sus chats
       mostrarSala();
       mostrarAviso(null);
       guardarPronto();
       break;
     case "usuarios":
+      avisarCambiosPrivados(usuarios, msg.usuarios);
       usuarios = msg.usuarios;
       dibujarLateral();
       dibujarCabecera();
+      break;
+    case "salio":
+      // alguien se fue de verdad: se borra el chat privado con esa persona
+      if (msg.origen === nombre) break;
+      historial.delete(`u:${msg.origen}`);
+      sinLeer.delete(`u:${msg.origen}`);
+      if (destino === `u:${msg.origen}`) abrirConversacion("", false);
+      else dibujarLateral();
+      guardarPronto();
       break;
     case "grupos":
       actualizarGrupos(msg.grupos ?? []);
@@ -166,8 +177,19 @@ function claveDe(msg) {
   return "";
 }
 
+// en los chats privados abiertos avisa cuando el otro se va o vuelve
+function avisarCambiosPrivados(antes, ahora) {
+  if (!nombre || !antes.length) return;
+  for (const u of antes) if (!ahora.includes(u) && historial.has(`u:${u}`)) guardarEntrada(`u:${u}`, { sistema: true, texto: `${u} se desconectó. No puede recibir mensajes.` });
+  for (const u of ahora) if (!antes.includes(u) && u !== nombre && historial.has(`u:${u}`)) guardarEntrada(`u:${u}`, { sistema: true, texto: `${u} volvió a conectarse.` });
+}
+
+// un privado con alguien desconectado queda bloqueado
+const privadoBloqueado = () => destino.startsWith("u:") && !usuarios.includes(destino.slice(2));
+
 function enviar(evento) {
   evento.preventDefault();
+  if (privadoBloqueado()) return;
   const campo = $("#chat-texto");
   const texto = campo.value.trim();
   if (!texto || !ws || ws.readyState !== WebSocket.OPEN) return;
@@ -176,6 +198,13 @@ function enviar(evento) {
   else if (destino.startsWith("g:")) datos = { tipo: "grupo", grupo: destino.slice(2), texto };
   ws.send(JSON.stringify(datos));
   campo.value = "";
+}
+
+function borrarTodo() {
+  historial.clear();
+  sinLeer.clear();
+  destino = "";
+  borrar(CLAVE_GUARDADO);
 }
 
 function salirDelChat() {
@@ -324,6 +353,10 @@ function dibujarCabecera() {
   $("#chat-subtitulo").textContent = subtitulo;
   $("#chat-borrar").disabled = !(historial.get(destino)?.length);
   $("#grupo-salir").hidden = !grupo;
+  const bloqueado = privadoBloqueado();
+  $("#chat-texto").disabled = bloqueado;
+  $("#chat-form button[type=submit]").disabled = bloqueado;
+  if (bloqueado) { $("#chat-texto").placeholder = `${destino.slice(2)} está desconectado`; return; }
   $("#chat-texto").placeholder = grupo ? `Mensaje para ${grupo.nombre}` : destino.startsWith("u:") ? `Mensaje privado para ${destino.slice(2)}` : "Mensaje para todos";
 }
 

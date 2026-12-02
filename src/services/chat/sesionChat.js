@@ -30,9 +30,9 @@ class SesionChat {
 
   _login(datos) {
     const nombre = validarNombre(datos.nombre ?? datos.texto);
-    this.hub.entrar(nombre, this.canal);
+    const reanudada = this.hub.entrar(nombre, this.canal);
     this.nombre = nombre;
-    this.canal.enviar(MensajeDTO.bienvenida(nombre));
+    this.canal.enviar(MensajeDTO.bienvenida(nombre, reanudada));
     this.hub.enviarGruposA(nombre); // grupos a los que ya pertenecia (si se reconecta)
   }
 
