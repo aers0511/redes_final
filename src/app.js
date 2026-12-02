@@ -46,6 +46,16 @@ function crearAplicacion({ servirArchivos = false } = {}) {
   // Vercel termina TLS delante de la Function; también funciona detrás de Nginx.
   app.set("trust proxy", true);
   app.disable("x-powered-by");
+  // Las rutas de API contienen información de sesión y datos dinámicos.
+  // Evitar respuestas 304 y reutilización de respuestas almacenadas.
+  app.set("etag", false);
+
+  app.use("/api", (req, res, next) => {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+    res.setHeader("Pragma", "no-cache");
+    res.setHeader("Expires", "0");
+    next();
+  });
   app.use(cabecerasSeguridad);
   app.use(express.json({ limit: "100kb" }));
 
