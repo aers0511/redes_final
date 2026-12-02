@@ -1,4 +1,3 @@
-
 const crearAplicacion = require("../src/app");
 
 const { app } = crearAplicacion();

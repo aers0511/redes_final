@@ -48,6 +48,19 @@ function crearAplicacion({ servirArchivos = false } = {}) {
   app.disable("x-powered-by");
   app.use(cabecerasSeguridad);
   app.use(express.json({ limit: "100kb" }));
+
+  // Diagnóstico temporal de Vercel
+  app.get("/api/health", (req, res) => {
+    res.status(200).json({
+      ok: true,
+      mensaje: "Express está funcionando",
+      metodo: req.method,
+      url: req.url,
+      originalUrl: req.originalUrl,
+      entorno: process.env.VERCEL ? "Vercel" : "Local"
+    });
+  });
+
   app.use("/api", rutas);
   if (servirArchivos) app.use(express.static(path.join(__dirname, "..", "public")));
   app.use(manejadorErrores);
