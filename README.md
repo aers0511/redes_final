@@ -1,102 +1,126 @@
 # NetSuite
 
-Proyecto de Redes (1145C): correo (SMTP/IMAP/POP3), Drive (FTP) y chat (WebSocket, TCP y UDP).
+Proyecto final de Redes (1145C). Una mini suite tipo Google hecha en Node.js:
 
-## Despliegue en Vercel
+| Módulo | Qué hace | Protocolos |
+|---|---|---|
+| Correo | Enviar y leer correo | SMTP, IMAP, POP3 |
+| Drive | Explorar, subir y descargar archivos | FTP |
+| Chat | Chat público y privado | TCP, UDP y WebSocket |
 
-El proyecto incluye una adaptación para Vercel:
+## Idea general
 
-- `public/` se publica como sitio estático.
-- `api/[...path].js` atiende la API Express y el endpoint WebSocket `/api/ws`.
-- `src/server.js` conserva el modo local tradicional y abre los listeners TCP/UDP reales.
-- Los servicios SMTP, IMAP, POP3 y FTP se ejecutan como conexiones salientes desde la Function.
+El navegador solo habla HTTPS (puerto 443) con el servidor. El servidor es quien usa
+los protocolos de red. Así funciona aunque la red de la escuela bloquee puertos raros.
 
-### Limitación importante: TCP y UDP entrantes
+```
+Navegador ──HTTPS / WSS (443)──▶ Nginx ──▶ Node.js ──▶ FTP, SMTP, IMAP, POP3
+                                              ├──▶ servidor TCP del chat  (5000)
+                                              └──▶ servidor UDP de estado (5001)
+```
 
-Vercel Functions no son servidores persistentes donde puedas ejecutar `net.createServer().listen(5000)` o `dgram.bind(5001)` para recibir conexiones externas. Por eso, en el despliegue de Vercel:
+## Estructura
 
-- El chat web funciona por WebSocket sobre HTTPS (WSS), en `/api/ws`.
-- Los módulos de servidor TCP y UDP se conservan en `src/services/chat/` y siguen funcionando en el modo local/tradicional.
-- Los listeners TCP y UDP no se inician en Vercel. No es posible usar `nc dominio 5000` ni `nc -u dominio 5001` contra el despliegue de Vercel.
+```
+src/
+  config/       lee el .env
+  domain/       reglas: protocolo del chat, validación de nombres, excepciones
+  dto/          objetos que solo guardan datos (mensaje, correo, archivo, resultado)
+  services/     toda la lógica de red (chat, ftp, smtp, imap, pop3, auth)
+  controllers/  reciben la petición, llaman al servicio y regresan un ResultadoDTO
+  routes/       tabla de rutas de la API
+  server.js     arma todo (inyección de dependencias) y levanta los servidores
+public/         la web (HTML, CSS y JS sin frameworks)
+```
 
-Si la evaluación exige conexiones TCP y UDP reales desde clientes externos, ese requisito no puede cumplirse alojando exclusivamente en Vercel. Se necesitaría un host que permita listeners TCP/UDP entrantes. No se debe presentar el WebSocket como si fuera TCP/UDP crudo: son protocolos distintos.
+Flujo: `Ruta → Controller → Service → red`. Los services reciben su configuración por el
+constructor, así se pueden cambiar o probar sin tocar lo demás. Para leer correo,
+`ImapService` y `Pop3Service` tienen los mismos métodos (`listar`, `leer`), por eso el
+controller escoge uno según el parámetro `?protocolo=`.
 
-### WebSocket en Vercel
+El POP3 está hecho a mano con sockets TLS (`services/correo/clientePop3.js`).
 
-Vercel admite WebSockets en Functions. Cada conexión queda asociada a una instancia y termina cuando se alcanza la duración máxima de la Function. El cliente intenta reconectarse automáticamente. El `ChatHub` actual mantiene usuarios en memoria; por tanto, distintas instancias de Functions no comparten automáticamente la misma sala. Para una sala consistente entre instancias se necesita almacenamiento/pub-sub compartido (por ejemplo Redis) y adaptar el hub.
-
-### Pasos para publicar
-
-1. Rota cualquier contraseña o secreto que haya estado en un `.env` compartido. Nunca subas `.env` al repositorio.
-2. Sube el contenido del proyecto a un repositorio Git. El `.gitignore` excluye `.env`, `node_modules/` y `.vercel/`.
-3. En Vercel selecciona **Add New → Project** y conecta el repositorio.
-4. Framework Preset: **Other**. Build Command: vacío. Output Directory: `public` (también está indicado en `vercel.json`). Install Command: `npm install`.
-5. En **Settings → Environment Variables**, configura las variables descritas abajo para Production (y Preview si las necesitas).
-6. Activa Fluid Compute si el proyecto existente no lo tiene habilitado; es necesario para WebSockets.
-7. Despliega y prueba primero login, correo, Drive y chat WebSocket.
-
-### Variables de entorno en Vercel
-
-Configura estas variables en el panel de Vercel. No uses el `.env` local para producción.
-
-| Variable | Uso |
-|---|---|
-| `APP_CLAVE` | Clave de acceso a NetSuite |
-| `SESSION_SECRET` | Secreto aleatorio largo para firmar cookies |
-| `FTP_HOST` | Host público del servidor FTP (no `127.0.0.1`) |
-| `FTP_PORT` | Puerto de control FTP, normalmente 21 |
-| `FTP_USUARIO` | Usuario FTP |
-| `FTP_PASSWORD` | Contraseña FTP |
-| `FTP_SECURE` | `true` si el servidor usa FTPS explícito compatible |
-| `CORREO_USUARIO` | Cuenta de correo |
-| `CORREO_PASSWORD` | Contraseña de aplicación o credencial del proveedor |
-| `SMTP_HOST` / `SMTP_PORT` | Servidor y puerto SMTP |
-| `IMAP_HOST` / `IMAP_PORT` | Servidor y puerto IMAP |
-| `POP3_HOST` / `POP3_PORT` | Servidor y puerto POP3 |
-| `POP3_USUARIO` | Usuario POP3; si está vacío se usa `CORREO_USUARIO` |
-
-`CHAT_TCP_PORT` y `CHAT_UDP_PORT` solo se usan al ejecutar el servidor tradicional fuera de Vercel.
-
-### Restricciones de archivos
-
-Vercel limita el cuerpo de una petición a 4.5 MB. Por eso, las cargas y adjuntos deben mantenerse por debajo de ese límite total. El límite individual configurado por Multer es 4 MB. Para archivos más grandes, se debe subir directamente a un almacenamiento externo mediante URL firmada o un flujo de carga dedicado.
-
-El sistema de archivos de una Function no es almacenamiento permanente. El Drive sigue usando FTP; el servidor FTP debe ser accesible públicamente desde Vercel, aceptar conexiones de datos en modo pasivo y tener abierto su rango de puertos pasivos. Un FTP en `localhost` de Vercel no apunta a tu computadora ni a tu servidor FTP local.
-
-### Comprobar el despliegue
-
-- `https://TU-DOMINIO/` debe mostrar la interfaz.
-- `https://TU-DOMINIO/api/sesion` debe responder `401` si no has iniciado sesión.
-- Inicia sesión y prueba lectura/envío de correo y operaciones FTP.
-- Abre dos navegadores y prueba el chat. Ten presente la limitación de estado en memoria entre instancias indicada arriba.
-- No pruebes TCP/UDP crudo contra Vercel: esos listeners solo se abren con el servidor local/tradicional.
-
-## Ejecución local completa (incluye TCP y UDP)
-
-Requiere Node.js 22 o superior y un `.env` local:
+## Instalación local
 
 ```bash
 npm install
-cp .env.example .env
-# Edita .env con tus credenciales
-npm start
+cp .env.example .env     # y llena tus datos
+npm start                # http://localhost:3000
 ```
 
-Abre `http://localhost:3000`.
+Necesitas Node 18 o más nuevo.
 
-Pruebas de sockets reales:
+**Gmail:** activa la verificación en dos pasos, crea una "contraseña de aplicación" y
+ponla en `CORREO_PASSWORD`. En Gmail → Configuración → Reenvío y correo POP/IMAP activa IMAP y POP.
+
+**FTP para el Drive** (en Ubuntu):
 
 ```bash
-nc localhost 5000
-nc -u localhost 5001
+sudo apt install vsftpd
+sudo adduser drive
+# en /etc/vsftpd.conf: local_enable=YES y write_enable=YES
+sudo systemctl restart vsftpd
 ```
 
-TCP acepta el protocolo de texto del proyecto. UDP responde a `PING` y `USUARIOS`.
+Después pon `FTP_USUARIO` y `FTP_PASSWORD` en el `.env`. Como Node y vsftpd están en la
+misma máquina no hace falta abrir el puerto 21 al internet.
 
-## Seguridad
+## Probar el chat por TCP y UDP
 
-- Usa secretos distintos y largos para cada entorno.
-- No guardes credenciales en Git ni en el frontend.
-- Cambia inmediatamente las credenciales si un `.env` real fue compartido o publicado.
-- El FTP sin TLS transmite credenciales sin cifrar; usa FTPS si tu servidor lo soporta.
-- El límite de intentos de login actual está en memoria y no es un limitador distribuido entre instancias.
+```bash
+nc localhost 5000        # escribe tu nombre y luego tus mensajes
+nc -u localhost 5001     # escribe PING o USUARIOS
+```
+
+Los mensajes de `nc` aparecen en la página y los de la página aparecen en `nc`.
+También se aceptan mensajes en JSON de una línea:
+`{"tipo":"privado","destino":"Ana","texto":"hola"}`.
+
+## Publicarlo en tu servidor
+
+1. **DNS:** en Vercel (Domains → DNS Records) agrega un registro **A**: nombre `netsuite`,
+   valor la IP de tu servidor.
+2. **Node en segundo plano:**
+   ```bash
+   sudo npm i -g pm2
+   pm2 start src/server.js --name netsuite
+   pm2 save && pm2 startup
+   ```
+3. **Nginx** (`/etc/nginx/sites-available/netsuite`):
+   ```nginx
+   server {
+     listen 80;
+     server_name netsuite.tudominio.com;
+     client_max_body_size 30m;
+
+     location /ws {
+       proxy_pass http://127.0.0.1:3000;
+       proxy_http_version 1.1;
+       proxy_set_header Upgrade $http_upgrade;
+       proxy_set_header Connection "upgrade";
+       proxy_set_header Host $host;
+       proxy_read_timeout 3600s;
+     }
+     location / {
+       proxy_pass http://127.0.0.1:3000;
+       proxy_set_header Host $host;
+       proxy_set_header X-Forwarded-For $remote_addr;
+       proxy_set_header X-Forwarded-Proto $scheme;
+     }
+   }
+   ```
+   ```bash
+   sudo ln -s /etc/nginx/sites-available/netsuite /etc/nginx/sites-enabled/
+   sudo nginx -t && sudo systemctl reload nginx
+   sudo certbot --nginx -d netsuite.tudominio.com
+   ```
+4. **Firewall:** abre 80 y 443. Los puertos 5000/tcp y 5001/udp solo si quieres que el
+   chat por TCP/UDP se use desde afuera (`sudo ufw allow 5000/tcp` y `sudo ufw allow 5001/udp`).
+
+## Seguridad básica
+
+- La página pide una clave (`APP_CLAVE`) y usa una cookie firmada, `HttpOnly` y `SameSite=Strict`.
+- Hay un límite de intentos de login por IP.
+- Los nombres de archivo y rutas del Drive se limpian para no salirse de la carpeta raíz.
+- Todo texto que llega del chat o del correo se muestra como texto, nunca como HTML.
+- El chat por TCP/UDP no pide clave; si lo abres a internet, es público.

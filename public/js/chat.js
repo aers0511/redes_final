@@ -17,13 +17,14 @@ export function iniciarChat() {
     conectar();
   });
   $("#chat-form").addEventListener("submit", enviar);
+  $("#chat-para").addEventListener("change", (e) => elegirDestino(e.target.value || null));
 }
 
 function conectar() {
   if (ws && ws.readyState === WebSocket.OPEN) return ws.send(JSON.stringify({ tipo: "login", nombre: intento }));
 
   const protocolo = location.protocol === "https:" ? "wss" : "ws";
-  ws = new WebSocket(`${protocolo}://${location.host}/api/ws`);
+  ws = new WebSocket(`${protocolo}://${location.host}/ws`);
   ws.onopen = () => ws.send(JSON.stringify({ tipo: "login", nombre: intento }));
   ws.onmessage = (evento) => recibir(JSON.parse(evento.data));
   ws.onclose = () => {
@@ -50,6 +51,7 @@ function recibir(msg) {
     case "bienvenida":
       reingresando = false;
       nombre = msg.origen;
+      $("#chat-yo").textContent = nombre;
       $("#chat-entrada").hidden = true;
       $("#chat-sala").hidden = false;
       mostrarAviso(null);
@@ -82,6 +84,10 @@ function enviar(evento) {
 
 function dibujarUsuarios(lista) {
   if (destino && !lista.includes(destino)) elegirDestino(null);
+  $("#chat-para").replaceChildren(
+    el("option", { value: "" }, "Todos"),
+    ...lista.filter((u) => u !== nombre).map((u) => el("option", { value: u, selected: u === destino }, u))
+  );
   $("#chat-usuarios").replaceChildren(
     ...lista.map((usuario) =>
       usuario === nombre
@@ -93,11 +99,7 @@ function dibujarUsuarios(lista) {
 
 function elegirDestino(usuario) {
   destino = usuario;
-  const caja = $("#chat-destino");
-  caja.hidden = !usuario;
-  caja.replaceChildren(
-    ...(usuario ? [`Mensaje privado para ${usuario}`, el("button", { type: "button", class: "texto", onclick: () => elegirDestino(null) }, "Quitar")] : [])
-  );
+  $("#chat-para").value = usuario ?? "";
   document.querySelectorAll("#chat-usuarios .usuario").forEach((b) => b.classList.toggle("elegido", b.textContent === usuario));
 }
 

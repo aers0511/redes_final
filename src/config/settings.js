@@ -17,7 +17,7 @@ module.exports = {
     puertoUdp: numero(process.env.CHAT_UDP_PORT, 5001),
   },
   ftp: {
-    host: process.env.FTP_HOST || (process.env.VERCEL ? "" : "127.0.0.1"),
+    host: process.env.FTP_HOST || "127.0.0.1",
     puerto: numero(process.env.FTP_PORT, 21),
     usuario: process.env.FTP_USUARIO || "",
     password: process.env.FTP_PASSWORD || "",

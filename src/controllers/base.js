@@ -18,7 +18,7 @@ const manejar = (accion) => async (req, res) => {
 // errores que pasan por express (por ejemplo multer o JSON mal formado)
 const manejadorErrores = (error, req, res, next) => {
   if (res.headersSent) return next(error);
-  if (error.code === "LIMIT_FILE_SIZE") return res.status(413).json(ResultadoDTO.fallo("El archivo supera los 4 MB"));
+  if (error.code === "LIMIT_FILE_SIZE") return res.status(413).json(ResultadoDTO.fallo("El archivo supera los 25 MB"));
   if (error.type === "entity.parse.failed") return res.status(400).json(ResultadoDTO.fallo("JSON inválido"));
   console.error(error);
   res.status(500).json(ResultadoDTO.fallo("Error interno del servidor"));

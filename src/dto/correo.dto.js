@@ -2,13 +2,14 @@
 const formatearDireccion = (d) => (d ? (d.name ? `${d.name} <${d.address}>` : d.address) : "");
 
 class CorreoDTO {
-  constructor({ id, de, para = "", asunto, fecha, texto = "" }) {
+  constructor({ id, de, para = "", asunto, fecha, texto = "", html = "" }) {
     this.id = id;
     this.de = de;
     this.para = para;
     this.asunto = asunto || "(sin asunto)";
     this.fecha = fecha;
     this.texto = texto;
+    this.html = html;
   }
 
   // IMAP nos da el "envelope" con los encabezados ya separados
@@ -30,6 +31,7 @@ class CorreoDTO {
       asunto: parseado.subject,
       fecha: parseado.date ? parseado.date.toISOString() : null,
       texto: parseado.text ?? "",
+      html: parseado.html || "",
     });
   }
 }

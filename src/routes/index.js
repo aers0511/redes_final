@@ -3,9 +3,7 @@ const express = require("express");
 const multer = require("multer");
 const { manejar } = require("../controllers/base");
 
-// Vercel limita el cuerpo completo de una petición a 4.5 MB. El límite por
-// archivo se deja en 4 MB; el total de adjuntos también debe respetar ese máximo.
-const subida = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024 } });
+const subida = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
 
 function crearRutas({ authController, correoController, driveController, chatController }) {
   const router = express.Router();

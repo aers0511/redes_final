@@ -8,13 +8,12 @@ const { decodificar } = require("../../domain/protocolo");
 const LATIDO_MS = 30 * 1000; // ping periodico para que nginx no cierre conexiones quietas
 
 class PuenteWebSocket {
-  constructor(hub, ruta = "/ws") {
+  constructor(hub) {
     this.hub = hub;
-    this.ruta = ruta;
   }
 
   adjuntar(servidorHttp) {
-    const wss = new WebSocketServer({ server: servidorHttp, path: this.ruta, maxPayload: 16 * 1024 });
+    const wss = new WebSocketServer({ server: servidorHttp, path: "/ws", maxPayload: 16 * 1024 });
 
     wss.on("connection", (ws) => {
       const canal = { enviar: (dto) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(dto)) };
@@ -42,7 +41,7 @@ class PuenteWebSocket {
     }, LATIDO_MS);
     wss.on("close", () => clearInterval(latido));
 
-    console.log(`[chat] WebSocket listo en ${this.ruta}`);
+    console.log("[chat] WebSocket listo en /ws");
   }
 }
 

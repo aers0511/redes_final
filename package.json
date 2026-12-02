@@ -5,12 +5,10 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "node --watch src/server.js",
-    "vercel:dev": "vercel dev",
-    "check": "node --check src/app.js && node --check src/server.js && node --check \"api/[...path].js\""
+    "dev": "node --watch src/server.js"
   },
   "engines": {
-    "node": "22.x"
+    "node": ">=18"
   },
   "dependencies": {
     "basic-ftp": "^6.2.6",

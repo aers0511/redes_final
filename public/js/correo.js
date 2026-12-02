@@ -63,7 +63,7 @@ async function leerCorreo(id, item) {
     contenido.replaceChildren(
       el("h3", {}, correo.asunto),
       el("div", { class: "meta" }, `De ${correo.de}`, el("br"), `Para ${correo.para}`, el("br"), formatoFecha(correo.fecha)),
-      el("pre", {}, correo.texto || "(Este correo no tiene texto)")
+      correo.html ? crearMarco(correo.html) : el("pre", {}, correo.texto || "(Este correo no tiene texto)")
     );
   } catch (error) {
     contenido.replaceChildren(el("p", { class: "vacio" }, error.message));
@@ -85,4 +85,21 @@ async function enviarCorreo(evento) {
   } finally {
     boton.disabled = false;
   }
+}
+
+// el HTML del correo va en un iframe sin scripts (sandbox) y con CSP, asi no puede ejecutar nada
+function crearMarco(html) {
+  const csp = "default-src 'none'; img-src https: data:; style-src 'unsafe-inline'";
+  const marco = el("iframe", {
+    class: "correo-html",
+    sandbox: "allow-same-origin allow-popups allow-popups-to-escape-sandbox", // sin allow-scripts
+    referrerpolicy: "no-referrer",
+  });
+  marco.srcdoc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><base target="_blank"><style>body{margin:0;font:15px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}img{max-width:100%;height:auto}</style>${html}`;
+  marco.addEventListener("load", () => {
+    const alto = () => (marco.style.height = marco.contentDocument.documentElement.scrollHeight + "px");
+    alto();
+    marco.contentDocument.querySelectorAll("img").forEach((i) => i.addEventListener("load", alto));
+  });
+  return marco;
 }

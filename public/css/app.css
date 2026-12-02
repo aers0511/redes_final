@@ -89,6 +89,7 @@ textarea { resize: vertical; }
 .lector .volver { display: none; margin-bottom: 12px; padding-left: 0; }
 .lector h3 { font-size: 22px; margin-bottom: 8px; }
 .lector .meta { color: var(--suave); font-size: 14px; margin-bottom: 20px; }
+.lector .correo-html { width: 100%; border: 0; background: #fff; border-radius: 8px; color-scheme: light; }
 .lector pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; max-width: 70ch; }
 
 /* drive */
@@ -125,7 +126,8 @@ textarea { resize: vertical; }
 .sistema { align-self: center; color: var(--suave); font-size: 13px; padding: 4px 0; }
 .chat-form { padding: 12px 24px; border-top: 1px solid var(--linea); display: grid; gap: 8px; }
 .chat-fila { display: flex; gap: 8px; }
-.destino { font-size: 13px; color: var(--acento); display: flex; align-items: center; gap: 4px; }
+.chat-fila select { max-width: 40%; }
+.chat-yo { padding: 0 8px 12px; font-size: 14px; }
 
 /* dialogos y avisos */
 dialog { border: 0; border-radius: 16px; padding: 0; width: min(480px, calc(100% - 32px)); background: var(--superficie); color: var(--texto); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3); }
