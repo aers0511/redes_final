@@ -13,6 +13,7 @@ export function iniciarDrive() {
   $("#drive-subir").addEventListener("change", subirArchivo);
   $("#drive-carpeta").addEventListener("click", () => $("#dlg-carpeta").showModal());
   $("#form-carpeta").addEventListener("submit", crearCarpeta);
+  $("#form-renombrar").addEventListener("submit", renombrar);
   $("#drive-filtro").addEventListener("input", filtrar);
 
   // arrastrar y soltar un archivo para subirlo
@@ -81,6 +82,7 @@ function crearFila(archivo) {
   if (!archivo.esCarpeta) {
     opciones.append(el("a", { class: "boton texto", href: `/api/drive/descargar?ruta=${encodeURIComponent(rutaCompleta)}`, download: archivo.nombre }, "Descargar"));
   }
+  opciones.append(el("button", { class: "texto", onclick: () => abrirRenombrar(archivo, rutaCompleta) }, "Renombrar"));
   opciones.append(el("button", { class: "texto borrar", onclick: () => borrar(archivo, rutaCompleta) }, "Eliminar"));
 
   return el("div", { class: "fila", "data-buscar": archivo.nombre.toLowerCase() },
@@ -119,6 +121,45 @@ async function crearCarpeta(evento) {
     await post("/api/drive/carpeta", { ruta, nombre: new FormData(formulario).get("nombre") });
     formulario.reset();
     $("#dlg-carpeta").close();
+    cargar();
+  } catch (error) {
+    avisar(error.message, true);
+  }
+}
+
+function abrirRenombrar(archivo, rutaCompleta) {
+  const punto = archivo.esCarpeta ? -1 : archivo.nombre.lastIndexOf(".");
+  const extension = punto > 0 ? archivo.nombre.slice(punto) : "";
+  const formulario = $("#form-renombrar");
+  formulario.dataset.ruta = rutaCompleta;
+  formulario.elements.nombre.value = extension
+    ? archivo.nombre.slice(0, -extension.length)
+    : archivo.nombre;
+  $("#drive-renombrar-titulo").textContent = `Renombrar ${archivo.esCarpeta ? "carpeta" : "archivo"}`;
+  formulario.elements.nombre.setAttribute(
+    "aria-label",
+    archivo.esCarpeta ? "Nombre de la carpeta" : "Nombre del archivo sin extensión"
+  );
+  $("#drive-renombrar-ayuda").textContent = archivo.esCarpeta
+    ? "Puedes cambiar el nombre completo de la carpeta."
+    : "La extensión del archivo no se puede cambiar.";
+  $("#drive-renombrar-extension").textContent = extension;
+  $("#dlg-renombrar").showModal();
+  formulario.elements.nombre.focus();
+  formulario.elements.nombre.select();
+}
+
+async function renombrar(evento) {
+  evento.preventDefault();
+  const formulario = evento.target;
+  try {
+    await post("/api/drive/renombrar", {
+      ruta: formulario.dataset.ruta,
+      nombre: new FormData(formulario).get("nombre"),
+    });
+    formulario.reset();
+    $("#dlg-renombrar").close();
+    avisar("Elemento renombrado");
     cargar();
   } catch (error) {
     avisar(error.message, true);

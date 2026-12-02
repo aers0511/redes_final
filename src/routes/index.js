@@ -24,6 +24,7 @@ function crearRutas({ authController, correoController, driveController, chatCon
   router.get("/drive/descargar", manejar(driveController.descargar));
   router.post("/drive/subir", subida.single("archivo"), manejar(driveController.subir));
   router.post("/drive/carpeta", manejar(driveController.carpeta));
+  router.post("/drive/renombrar", manejar(driveController.renombrar));
   router.post("/drive/borrar", manejar(driveController.borrar));
 
   router.get("/chat/estado", manejar(chatController.estado));

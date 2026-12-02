@@ -36,6 +36,30 @@ class FtpService {
     return this._usar((cliente) => cliente.ensureDir(destino));
   }
 
+  renombrar(ruta, nombre) {
+    const origen = this._limpiarRuta(ruta);
+    const nombreOriginal = path.posix.basename(origen);
+    if (!nombreOriginal) throw new ValidacionError("No se puede renombrar la raíz");
+
+    const nombreNuevo = this._limpiarNombre(nombre);
+
+    return this._usar(async (cliente) => {
+      const carpeta = path.posix.dirname(origen);
+      const archivos = await cliente.list(carpeta);
+      const original = archivos.find((archivo) => archivo.name === nombreOriginal);
+      if (!original) throw new ValidacionError("El archivo o carpeta ya no existe");
+
+      const extension = original.isDirectory ? "" : path.posix.extname(nombreOriginal);
+      const nombreDestino = nombreNuevo + extension;
+      const destino = path.posix.join(carpeta, nombreDestino);
+      if (destino === origen) throw new ValidacionError("Ya tiene ese nombre");
+      if (archivos.some((archivo) => archivo.name === nombreDestino)) {
+        throw new ValidacionError("Ya existe un archivo o carpeta con ese nombre");
+      }
+      return cliente.rename(origen, destino);
+    });
+  }
+
   borrar(ruta, esCarpeta) {
     const destino = this._limpiarRuta(ruta);
     if (destino === "/") throw new ValidacionError("No se puede borrar la raíz");

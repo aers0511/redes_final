@@ -192,6 +192,22 @@
     </form>
   </dialog>
 
+  <dialog id="dlg-renombrar">
+    <form id="form-renombrar" class="dialogo">
+      <h3 id="drive-renombrar-titulo">Renombrar archivo</h3>
+      <label for="drive-renombrar-nombre">Nombre</label>
+      <div class="nombre-protegido">
+        <input id="drive-renombrar-nombre" name="nombre" type="text" aria-label="Nombre del archivo sin extensión" required>
+        <span id="drive-renombrar-extension"></span>
+      </div>
+      <p id="drive-renombrar-ayuda" class="suave">La extensión del archivo no se puede cambiar.</p>
+      <div class="dialogo-botones">
+        <button type="button" class="secundario" data-cerrar>Cancelar</button>
+        <button type="submit" class="primario">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="dlg-grupo">
     <form id="form-grupo" class="dialogo">
       <h3>Nuevo grupo</h3>

@@ -28,6 +28,11 @@ class DriveController {
     return null;
   };
 
+  renombrar = async (req) => {
+    await this.ftp.renombrar(req.body.ruta, req.body.nombre);
+    return null;
+  };
+
   borrar = async (req) => {
     await this.ftp.borrar(req.body.ruta, Boolean(req.body.esCarpeta));
     return null;
