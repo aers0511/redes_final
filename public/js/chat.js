@@ -24,7 +24,7 @@ function conectar() {
   if (ws && ws.readyState === WebSocket.OPEN) return ws.send(JSON.stringify({ tipo: "login", nombre: intento }));
 
   const protocolo = location.protocol === "https:" ? "wss" : "ws";
-  ws = new WebSocket(`${protocolo}://${location.host}/ws`);
+  ws = new WebSocket(`${protocolo}://${location.host}/api/ws`);
   ws.onopen = () => ws.send(JSON.stringify({ tipo: "login", nombre: intento }));
   ws.onmessage = (evento) => recibir(JSON.parse(evento.data));
   ws.onclose = () => {

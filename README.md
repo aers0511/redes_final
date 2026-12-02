@@ -93,7 +93,7 @@ También se aceptan mensajes en JSON de una línea:
      server_name netsuite.tudominio.com;
      client_max_body_size 30m;
 
-     location /ws {
+     location /api/ws {
        proxy_pass http://127.0.0.1:3000;
        proxy_http_version 1.1;
        proxy_set_header Upgrade $http_upgrade;

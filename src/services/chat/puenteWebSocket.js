@@ -13,7 +13,7 @@ class PuenteWebSocket {
   }
 
   adjuntar(servidorHttp) {
-    const wss = new WebSocketServer({ server: servidorHttp, path: "/ws", maxPayload: 16 * 1024 });
+    const wss = new WebSocketServer({ server: servidorHttp, path: "/api/ws", maxPayload: 16 * 1024 });
 
     wss.on("connection", (ws) => {
       const canal = { enviar: (dto) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(dto)) };
