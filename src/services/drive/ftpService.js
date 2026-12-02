@@ -1,0 +1,79 @@
+// ftpService.js - el "Drive": cada operacion abre una conexion FTP, hace su trabajo y la cierra.
+const ftp = require("basic-ftp");
+const path = require("path");
+const { Readable } = require("stream");
+const ArchivoDTO = require("../../dto/archivo.dto");
+const { ErrorApp, ValidacionError, ServicioError } = require("../../domain/excepciones");
+
+const CARACTERES_PROHIBIDOS = /[\r\n\0]/;
+
+class FtpService {
+  constructor(config) {
+    this.config = config;
+  }
+
+  listar(ruta) {
+    const destino = this._limpiarRuta(ruta);
+    return this._usar(async (cliente) => {
+      const archivos = (await cliente.list(destino)).map(ArchivoDTO.desdeFtp);
+      // carpetas primero y luego por nombre
+      return archivos.sort((a, b) => b.esCarpeta - a.esCarpeta || a.nombre.localeCompare(b.nombre));
+    });
+  }
+
+  subir(buffer, rutaCarpeta, nombre) {
+    const destino = path.posix.join(this._limpiarRuta(rutaCarpeta), this._limpiarNombre(nombre));
+    return this._usar((cliente) => cliente.uploadFrom(Readable.from([buffer]), destino));
+  }
+
+  descargar(ruta, salida) {
+    const origen = this._limpiarRuta(ruta);
+    return this._usar((cliente) => cliente.downloadTo(salida, origen));
+  }
+
+  crearCarpeta(rutaPadre, nombre) {
+    const destino = path.posix.join(this._limpiarRuta(rutaPadre), this._limpiarNombre(nombre));
+    return this._usar((cliente) => cliente.ensureDir(destino));
+  }
+
+  borrar(ruta, esCarpeta) {
+    const destino = this._limpiarRuta(ruta);
+    if (destino === "/") throw new ValidacionError("No se puede borrar la raíz");
+    return this._usar((cliente) => (esCarpeta ? cliente.removeDir(destino) : cliente.remove(destino)));
+  }
+
+  async _usar(accion) {
+    const cliente = new ftp.Client(15000);
+    try {
+      await cliente.access({
+        host: this.config.host,
+        port: this.config.puerto,
+        user: this.config.usuario,
+        password: this.config.password,
+        secure: this.config.secure,
+      });
+      return await accion(cliente);
+    } catch (error) {
+      if (error instanceof ErrorApp) throw error;
+      throw new ServicioError(`Error con el servidor FTP: ${error.message}`);
+    } finally {
+      cliente.close();
+    }
+  }
+
+  _limpiarRuta(ruta = "/") {
+    if (CARACTERES_PROHIBIDOS.test(ruta)) throw new ValidacionError("Ruta no permitida");
+    // normalize ya resuelve los ".." y como empieza con "/" no se puede salir de la raiz
+    return path.posix.normalize("/" + ruta);
+  }
+
+  _limpiarNombre(nombre = "") {
+    const limpio = path.posix.basename(String(nombre).trim());
+    if (!limpio || limpio === "." || limpio === ".." || CARACTERES_PROHIBIDOS.test(limpio)) {
+      throw new ValidacionError("Nombre no permitido");
+    }
+    return limpio;
+  }
+}
+
+module.exports = FtpService;

@@ -1,0 +1,25 @@
+{
+  "name": "netsuite-web",
+  "version": "1.0.0",
+  "description": "NetSuite: correo (SMTP/IMAP/POP3), Drive (FTP) y chat (TCP/UDP/WebSocket) en Node.js",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "vercel:dev": "vercel dev",
+    "check": "node --check src/app.js && node --check src/server.js && node --check \"api/[...path].js\""
+  },
+  "engines": {
+    "node": "22.x"
+  },
+  "dependencies": {
+    "basic-ftp": "^6.2.6",
+    "dotenv": "^18.0.10",
+    "express": "^4.22.3",
+    "imapflow": "^2.12.2",
+    "mailparser": "^3.15.1",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.2",
+    "ws": "^8.23.1"
+  }
+}
