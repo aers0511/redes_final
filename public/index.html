@@ -83,15 +83,14 @@
 
     <div id="chat-sala" class="chat-sala" hidden>
       <aside class="chat-usuarios">
-        <div class="chat-yo">Eres: <strong id="chat-yo"></strong></div>
-        <h3>En línea</h3>
+        <h3>En línea <span class="punto" aria-hidden="true"></span></h3>
         <div id="chat-usuarios"></div>
       </aside>
       <div class="chat-central">
         <div id="chat-aviso" class="aviso" hidden></div>
+        <div id="chat-titulo" class="chat-titulo"></div>
         <div id="chat-mensajes" class="mensajes" aria-live="polite"></div>
         <form id="chat-form" class="chat-form">
-          <div id="chat-para" class="chat-para" role="group" aria-label="Enviar a"></div>
           <div class="chat-fila">
                         <input id="chat-texto" type="text" placeholder="Mensaje" maxlength="500" autocomplete="off" required>
             <button class="primario" type="submit">Enviar</button>

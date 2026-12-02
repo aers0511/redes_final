@@ -5,7 +5,9 @@ const $ = (s) => document.querySelector(s);
 let ws = null;
 let nombre = null;      // nombre ya aceptado por el servidor
 let intento = null;     // nombre que se esta intentando usar
-let destino = null;     // si no es null, el mensaje es privado
+let destino = "";       // conversacion abierta: "" = chat general, o el nombre de un usuario
+const historial = new Map(); // conversacion -> lista de entradas
+const sinLeer = new Map();   // conversacion -> mensajes nuevos que no has visto
 let reconectando = false;
 let ultimaLista = []; // ultima lista de usuarios (puede llegar antes que la bienvenida)
 let reingresando = false; // true mientras intentamos volver a entrar tras una caida
@@ -51,10 +53,10 @@ function recibir(msg) {
     case "bienvenida":
       reingresando = false;
       nombre = msg.origen;
-      $("#chat-yo").textContent = nombre;
       dibujarUsuarios(ultimaLista.includes(nombre) ? ultimaLista : [...ultimaLista, nombre]);
       $("#chat-entrada").hidden = true;
       $("#chat-sala").hidden = false;
+      abrirConversacion(destino);
       mostrarAviso(null);
       $("#chat-texto").focus();
       break;
@@ -63,14 +65,14 @@ function recibir(msg) {
       break;
     case "error":
       if (reingresando) { ws.close(); reconectar(); } // el servidor aun no libera el nombre, reintentamos
-      else if (nombre) agregarSistema(msg.texto);
+      else if (nombre) guardar(destino, { sistema: true, texto: msg.texto });
       else $("#chat-error").textContent = msg.texto;
       break;
     case "sistema":
-      agregarSistema(msg.texto);
+      guardar("", { sistema: true, texto: msg.texto });
       break;
     default:
-      agregarMensaje(msg);
+      guardar(msg.tipo === "privado" ? (msg.origen === nombre ? msg.destino : msg.origen) : "", { msg });
   }
 }
 
@@ -86,46 +88,52 @@ function enviar(evento) {
 function dibujarUsuarios(lista) {
   ultimaLista = lista;
   if (!nombre) return; // se dibuja cuando llegue la bienvenida
-  if (destino && !lista.includes(destino)) destino = null;
+  if (destino && !lista.includes(destino)) abrirConversacion(""); // el otro se desconecto
+
+  const item = (clave, texto, extra = {}) =>
+    el("button", { class: "usuario" + (clave === destino ? " elegido" : ""), onclick: () => abrirConversacion(clave), ...extra },
+      clave === "" ? null : el("span", { class: "punto", "aria-hidden": "true" }),
+      texto,
+      sinLeer.get(clave) ? el("span", { class: "nuevos" }, sinLeer.get(clave)) : null
+    );
 
   $("#chat-usuarios").replaceChildren(
-    ...lista.map((usuario) =>
-      usuario === nombre
-        ? el("span", { class: "usuario yo" }, `${usuario} (tú)`)
-        : el("button", { class: "usuario", "data-usuario": usuario, onclick: () => elegirDestino(usuario) }, usuario)
+    item("", "Todos"),
+    ...lista.map((u) =>
+      u === nombre
+        ? el("span", { class: "usuario yo" }, el("span", { class: "punto", "aria-hidden": "true" }), `${u} (tú)`)
+        : item(u, u)
     )
   );
-  $("#chat-para").replaceChildren(
-    el("button", { type: "button", class: "chip", onclick: () => elegirDestino(null) }, "Todos"),
-    ...lista.filter((u) => u !== nombre).map((u) => el("button", { type: "button", class: "chip", "data-usuario": u, onclick: () => elegirDestino(u) }, u))
-  );
-  marcarDestino();
 }
 
-function elegirDestino(usuario) {
-  destino = usuario;
-  marcarDestino();
+function abrirConversacion(clave) {
+  destino = clave;
+  sinLeer.delete(clave);
+  $("#chat-titulo").textContent = clave ? `Privado con ${clave}` : "Chat general";
+  $("#chat-texto").placeholder = clave ? `Mensaje privado para ${clave}` : "Mensaje para todos";
+  dibujarUsuarios(ultimaLista);
+  $("#chat-mensajes").replaceChildren(...(historial.get(clave) ?? []).map(crearNodo));
+  $("#chat-mensajes").scrollTop = $("#chat-mensajes").scrollHeight;
   $("#chat-texto").focus();
 }
 
-function marcarDestino() {
-  document.querySelectorAll("#chat-para .chip").forEach((b) => b.classList.toggle("activo", (b.dataset.usuario ?? null) === destino));
-  document.querySelectorAll("#chat-usuarios .usuario").forEach((b) => b.classList.toggle("elegido", b.dataset.usuario === destino));
-  $("#chat-texto").placeholder = destino ? `Mensaje privado para ${destino}` : "Mensaje para todos";
+// guarda la entrada en su conversacion; solo se dibuja si esa conversacion esta abierta
+function guardar(clave, entrada) {
+  if (!historial.has(clave)) historial.set(clave, []);
+  historial.get(clave).push(entrada);
+  if (clave === destino) return agregar(crearNodo(entrada));
+  if (!entrada.sistema) { sinLeer.set(clave, (sinLeer.get(clave) ?? 0) + 1); dibujarUsuarios(ultimaLista); }
 }
 
-function agregarMensaje(msg) {
+function crearNodo(entrada) {
+  if (entrada.sistema) return el("div", { class: "sistema" }, entrada.texto);
+  const { msg } = entrada;
   const mio = msg.origen === nombre;
-  const etiqueta = msg.tipo === "privado" ? (mio ? `Privado para ${msg.destino}` : `Privado de ${msg.origen}`) : msg.origen;
-  const burbuja = el("div", { class: `burbuja ${mio ? "mio" : ""} ${msg.tipo === "privado" ? "privado" : ""}`.trim() },
-    mio && msg.tipo !== "privado" ? null : el("div", { class: "quien" }, etiqueta),
+  return el("div", { class: `burbuja ${mio ? "mio" : ""} ${msg.tipo === "privado" ? "privado" : ""}`.trim() },
+    mio || msg.tipo === "privado" ? null : el("div", { class: "quien" }, msg.origen),
     msg.texto
   );
-  agregar(burbuja);
-}
-
-function agregarSistema(texto) {
-  agregar(el("div", { class: "sistema" }, texto));
 }
 
 function agregar(nodo) {
