@@ -72,6 +72,7 @@ function recibir(msg) {
       guardar("", { sistema: true, texto: msg.texto });
       break;
     default:
+      if (msg.origen !== nombre) sonar();
       guardar(msg.tipo === "privado" ? (msg.origen === nombre ? msg.destino : msg.origen) : "", { msg });
   }
 }
@@ -147,4 +148,24 @@ function mostrarAviso(texto) {
   const aviso = $("#chat-aviso");
   aviso.hidden = !texto;
   aviso.textContent = texto ?? "";
+}
+
+// sonido corto de notificacion (generado con Web Audio, no necesita archivo)
+let audio = null;
+function sonar() {
+  try {
+    audio ??= new AudioContext();
+    if (audio.state === "suspended") audio.resume();
+    const t = audio.currentTime;
+    const osc = audio.createOscillator();
+    const volumen = audio.createGain();
+    osc.frequency.setValueAtTime(880, t);
+    osc.frequency.setValueAtTime(1320, t + 0.09);
+    volumen.gain.setValueAtTime(0.0001, t);
+    volumen.gain.exponentialRampToValueAtTime(0.2, t + 0.01);
+    volumen.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+    osc.connect(volumen).connect(audio.destination);
+    osc.start(t);
+    osc.stop(t + 0.26);
+  } catch { /* sin audio disponible, no pasa nada */ }
 }
