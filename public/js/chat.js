@@ -10,6 +10,7 @@ import { leer, guardar, borrar } from "./almacen.js";
 import { crearAvatar } from "./avatar.js";
 import { montarSelectorAvatar, perfilGuardado } from "./perfil-ui.js";
 import { abrirPrefs } from "./preferencias.js";
+import { aplicarEstadoLectura, mensajesPorLeer } from "./recibos-chat.mjs";
 
 const $ = (s) => document.querySelector(s);
 const CLAVE_GUARDADO = "ns:chat";
@@ -59,6 +60,7 @@ export function iniciarChat() {
   $("#chat-camara").addEventListener("click", () => abrirCamara(enviarArchivo));
   $("#chat-emoji").addEventListener("click", () => { $("#chat-emojis").hidden = !$("#chat-emojis").hidden; });
   $("#chat-emojis").replaceChildren(...EMOJIS.map((e) => el("button", { type: "button", onclick: () => insertarEmoji(e) }, e)));
+  document.addEventListener("visibilitychange", marcarChatVisible);
   // llamadas, bloqueos, sonido, despedida
   $("#llamar-voz").addEventListener("click", () => llamar(destino.slice(2), "voz"));
   $("#llamar-video").addEventListener("click", () => llamar(destino.slice(2), "video"));
@@ -242,7 +244,17 @@ function recibir(msg) {
     default:
       if (msg.origen !== nombre) sonar();
       quitarEscribiendo(claveDe(msg), msg.origen);
-      guardarEntrada(claveDe(msg), { msg: { tipo: msg.tipo, origen: msg.origen, destino: msg.destino, texto: msg.texto, grupo: msg.grupo, hora: hora(msg), adjunto: msg.adjunto } });
+      guardarEntrada(claveDe(msg), { msg: {
+        tipo: msg.tipo,
+        origen: msg.origen,
+        destino: msg.destino,
+        texto: msg.texto,
+        grupo: msg.grupo,
+        hora: hora(msg),
+        adjunto: msg.adjunto,
+        mensajeId: msg.mensajeId,
+        ...(msg.origen === nombre ? { estadoLectura: msg.estadoLectura } : {}),
+      } });
   }
 }
 
@@ -281,6 +293,12 @@ function enviar(evento) {
 /* ---------- escribiendo, adjuntos, emojis ---------- */
 
 const datosDeDestino = (extra = {}) =>
+    case "estado_lectura":
+      if (aplicarEstadoLectura(historial, msg.mensajeId, msg.estadoLectura, nombre)) {
+        actualizarBurbuja(msg.mensajeId);
+        guardarPronto();
+      }
+      break;
   destino.startsWith("u:") ? { tipo: "privado", destino: destino.slice(2), ...extra }
   : destino.startsWith("g:") ? { tipo: "grupo", grupo: destino.slice(2), ...extra }
   : { tipo: "publico", ...extra };
@@ -604,11 +622,46 @@ function crearNodo(entrada) {
   const { msg } = entrada;
   const mio = msg.origen === nombre;
   const mostrarQuien = !mio && msg.tipo !== "privado";
-  return el("div", { class: `burbuja ${mio ? "mio" : ""} ${msg.tipo === "privado" ? "privado" : ""}`.trim() },
+  const estadoLectura = mio && ["pendiente", "leido"].includes(msg.estadoLectura)
+    ? el("span", {
+      class: `estado-lectura ${msg.estadoLectura}`,
+      role: "img",
+      "aria-label": msg.estadoLectura === "leido" ? "Leído por todos" : "Enviado, sin leer",
+    })
+    : null;
+  const pie = msg.hora || estadoLectura
+    ? el("div", { class: "burbuja-pie" },
+      msg.hora ? el("div", { class: "hora" }, msg.hora) : null,
+      estadoLectura)
+    : null;
+  const nodo = el("div", { class: `burbuja ${mio ? "mio" : ""} ${msg.tipo === "privado" ? "privado" : ""}`.trim() },
     mostrarQuien ? el("div", { class: "quien", style: `--tono:${tono(msg.origen)}` }, avatar(msg.origen), msg.origen) : null,
     msg.adjunto ? crearAdjunto(msg.adjunto) : null,
     msg.texto ? el("div", { class: "texto-msg" }, msg.texto) : null,
-    msg.hora ? el("div", { class: "hora" }, msg.hora) : null
+    pie
+  );
+  if (msg.mensajeId) nodo.dataset.mensajeId = msg.mensajeId;
+  return nodo;
+}
+
+const chatVisible = () => Boolean(nombre) &&
+  document.visibilityState === "visible" &&
+  !$("#vista-chat").hidden &&
+  !$("#chat-sala").hidden;
+
+function confirmarMensajesLeidos(conversacion) {
+  if (!chatVisible() || ws?.readyState !== WebSocket.OPEN) return;
+  const mensajes = mensajesPorLeer(historial.get(conversacion) ?? [], nombre);
+  if (mensajes.length) ws.send(JSON.stringify({ tipo: "marcar_leidos", mensajes }));
+}
+
+export function marcarChatVisible() {
+  if (chatVisible()) confirmarMensajesLeidos(destino);
+}
+
+function actualizarBurbuja(mensajeId) {
+  const entrada = (historial.get(destino) ?? []).find((item) =>
+    item.msg?.mensajeId === mensajeId && item.msg.origen === nombre
   );
 }
 
@@ -664,3 +717,5 @@ function sonar() {
     osc.stop(t + 0.26);
   } catch { /* sin audio disponible, no pasa nada */ }
 }
+  confirmarMensajesLeidos(clave);
+  if (clave === destino && entrada.msg) confirmarMensajesLeidos(clave);

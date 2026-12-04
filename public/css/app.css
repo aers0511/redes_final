@@ -270,7 +270,10 @@ input.filtro:focus { background: var(--superficie) !important; border-color: var
 .burbuja .quien { --tono: 220; font-size: 12px; font-weight: 600; color: hsl(var(--tono) 60% 45%); margin-bottom: 1px; }
 :root[data-tema="oscuro"] .burbuja .quien { color: hsl(var(--tono) 75% 70%); }
 .burbuja .texto-msg { white-space: pre-wrap; }
-.burbuja .hora { font-size: 11px; opacity: 0.6; text-align: right; margin-top: 1px; }
+.burbuja-pie { display: flex; align-items: center; justify-content: flex-end; gap: 5px; margin-top: 1px; }
+.burbuja .hora { font-size: 11px; opacity: 0.6; text-align: right; margin: 0; }
+.estado-lectura { width: 8px; height: 8px; flex: none; border-radius: 50%; background: currentColor; opacity: 0.48; }
+.burbuja.mio .estado-lectura.leido { background: var(--acento); box-shadow: 0 0 0 1px var(--acento-texto); opacity: 1; }
 .burbuja.privado:not(.mio) { border-color: var(--acento); }
 .sistema { align-self: center; color: var(--suave); font-size: 12.5px; padding: 3px 12px; background: var(--superficie-2); border-radius: 980px; margin: 4px 0; }
 @keyframes entra { from { opacity: 0; transform: translateY(4px); } }

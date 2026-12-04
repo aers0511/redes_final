@@ -2,7 +2,7 @@
 import { api, post } from "./api.js";
 import { iniciarCorreo, mostrarCorreo } from "./correo.js";
 import { iniciarDrive, mostrarDrive } from "./drive.js";
-import { iniciarChat, reanudarChat, olvidarChat } from "./chat.js";
+import { iniciarChat, reanudarChat, olvidarChat, marcarChatVisible } from "./chat.js";
 import { iniciarLogs, mostrarLogs } from "./logs.js";
 import { iniciarTema } from "./tema.js";
 import { iniciarPreferencias } from "./preferencias.js";
@@ -10,7 +10,7 @@ import { montarSelectorAvatar } from "./perfil-ui.js";
 import { leer, guardar } from "./almacen.js";
 
 const $ = (s) => document.querySelector(s);
-const alMostrar = { correo: mostrarCorreo, drive: mostrarDrive, chat: () => {}, logs: mostrarLogs };
+const alMostrar = { correo: mostrarCorreo, drive: mostrarDrive, chat: marcarChatVisible, logs: mostrarLogs };
 
 function mostrarLogin() {
   $("#app").hidden = true;
