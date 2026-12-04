@@ -39,6 +39,7 @@ function crearRutas({ authController, correoController, driveController, chatCon
   router.get("/chat/estado", manejar(chatController.estado));
   router.post("/chat/archivo", subidaChat.single("archivo"), manejar(chatController.subirArchivo));
   router.get("/chat/archivo/:id", manejar(chatController.descargarArchivo));
+  router.delete("/chat/archivo/:id/referencia/:referencia", manejar(chatController.revocarReferencia));
 
   router.get("/logs/flujo", logsController.flujo);
 

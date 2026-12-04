@@ -23,6 +23,8 @@ class ChatHub {
     this.saliendo = new Map();   // nombre en minusculas -> temporizador para quitarlo de sus grupos
     this.bloqueos = new Map();   // quien bloquea (minusculas) -> Map(bloqueado minusculas -> nombre)
     this.llamadas = new Map();   // id -> { id, a, b, medio, estado, idLog, timbre }
+    this.recibos = new Map();    // mensajeId -> { origen, conversacion, esperados, leidos, estadoLectura }
+    this.recibosPorConversacion = new Map(); // conversacion -> IDs ordenados para acotar la memoria
     logs.resolverUsuario = (ip) => this.usuarioDeIp(ip);
   }
 
@@ -51,6 +53,8 @@ class ChatHub {
 
     const temporizador = setTimeout(() => {
       this.saliendo.delete(k);
+      this._quitarLectorDeRecibos(nombre);
+      this.archivos.revocarParticipante(nombre);
       this._quitarDeGrupos(nombre);
       this._olvidarBloqueos(nombre);
       this._difundir(MensajeDTO.salio(nombre)); // todos borran su chat privado con esa persona
@@ -63,6 +67,7 @@ class ChatHub {
   _quitarDeGrupos(nombre) {
     if (this.conectados.has(clave(nombre))) return;
     for (const grupo of this.gruposDe(nombre)) {
+      this.archivos.revocarParticipante(nombre, `g:${grupo.id}`);
       grupo.miembros = grupo.miembros.filter((m) => clave(m) !== clave(nombre));
       if (grupo.miembros.length === 0) { this.grupos.delete(grupo.id); continue; }
       this._difundirGrupo(grupo, MensajeDTO.sistema(`${nombre} salió del grupo (se desconectó)`, grupo.id));
@@ -72,7 +77,11 @@ class ChatHub {
 
   // ---- mensajes ----
   publico(origen, texto, adjunto = null) {
-    this._difundir(new MensajeDTO({ tipo: "publico", origen, texto, adjunto }), origen);
+    const destinatarios = [...this.conectados.values()]
+      .filter(({ nombre }) => clave(nombre) !== clave(origen) && !this._hayBloqueo(origen, nombre))
+      .map(({ nombre }) => nombre);
+    const dto = this._registrarRecibo(new MensajeDTO({ tipo: "publico", origen, texto, adjunto }), "publico", destinatarios);
+    this._difundir(dto, origen);
   }
 
   privado(origen, destino, texto, adjunto = null) {
@@ -80,11 +89,17 @@ class ChatHub {
     if (!receptor) throw new ValidacionError(`${destino} no está conectado`);
     this._validarContacto(origen, receptor.nombre);
 
-    const dto = new MensajeDTO({ tipo: "privado", origen, destino: receptor.nombre, texto, adjunto });
-    this._enviar(receptor.canal, dto);
+    const destinatarios = clave(receptor.nombre) === clave(origen) ? [] : [receptor.nombre];
+    const dto = this._registrarRecibo(
+      new MensajeDTO({ tipo: "privado", origen, destino: receptor.nombre, texto, adjunto }),
+      `u:${[clave(origen), clave(receptor.nombre)].sort().join(":")}`,
+      destinatarios,
+    );
+    this._enviar(receptor.canal, dto, receptor.nombre);
     if (clave(receptor.nombre) !== clave(origen)) {
       // el que lo manda tambien ve su mensaje
-      this._enviar(this.conectados.get(clave(origen)).canal, dto);
+      const remitente = this.conectados.get(clave(origen));
+      this._enviar(remitente.canal, dto, remitente.nombre);
     }
   }
 
@@ -144,11 +159,21 @@ class ChatHub {
 
   mensajeGrupo(origen, id, texto, adjunto = null) {
     const grupo = this._grupoDe(origen, id);
-    this._difundirGrupo(grupo, new MensajeDTO({ tipo: "grupo", origen, grupo: id, texto, adjunto }), origen);
+    const destinatarios = grupo.miembros
+      .filter((miembro) => clave(miembro) !== clave(origen) &&
+        this.conectados.has(clave(miembro)) && !this._hayBloqueo(origen, miembro));
+    const dto = this._registrarRecibo(
+      new MensajeDTO({ tipo: "grupo", origen, grupo: id, texto, adjunto }),
+      `g:${id}`,
+      destinatarios,
+    );
+    this._difundirGrupo(grupo, dto, origen);
   }
 
   salirGrupo(nombre, id) {
     const grupo = this._grupoDe(nombre, id);
+    this._quitarLectorDeRecibos(nombre, `g:${id}`);
+    this.archivos.revocarParticipante(nombre, `g:${id}`);
     grupo.miembros = grupo.miembros.filter((m) => clave(m) !== clave(nombre));
     if (grupo.miembros.length === 0) this.grupos.delete(id);
     else this._difundirGrupo(grupo, MensajeDTO.sistema(`${nombre} salió del grupo`, id));
@@ -161,6 +186,84 @@ class ChatHub {
 
   enviarGruposA(nombre) {
     this._enviarGrupos([nombre]);
+  }
+
+  marcarLeidos(nombre, mensajeIds) {
+    if (!Array.isArray(mensajeIds) || mensajeIds.length > 200 ||
+        mensajeIds.some((id) => typeof id !== "string" || !id || id.length > 100)) {
+      throw new ValidacionError("La lista de mensajes leídos no es válida (máximo 200)");
+    }
+
+    const lector = clave(nombre);
+    const unicos = [...new Set(mensajeIds)];
+    for (const mensajeId of unicos) {
+      const recibo = this.recibos.get(mensajeId);
+      if (recibo && !recibo.esperados.has(lector)) {
+        throw new ValidacionError("No puedes marcar este mensaje como leído");
+      }
+    }
+
+    for (const mensajeId of unicos) {
+      const recibo = this.recibos.get(mensajeId);
+      if (!recibo || recibo.leidos.has(lector)) continue;
+      recibo.leidos.add(lector);
+      this._actualizarEstadoLectura(recibo);
+    }
+  }
+
+  enviarEstadosLecturaA(nombre) {
+    const emisor = this.conectados.get(clave(nombre));
+    if (!emisor) return;
+    for (const recibo of this.recibos.values()) {
+      if (clave(recibo.origen) !== clave(nombre)) continue;
+      this._enviar(emisor.canal, new MensajeDTO({
+        tipo: "estado_lectura",
+        mensajeId: recibo.mensajeId,
+        estadoLectura: recibo.estadoLectura,
+      }));
+    }
+  }
+
+  _registrarRecibo(dto, conversacion, destinatarios) {
+    const mensajeId = crypto.randomUUID();
+    dto.mensajeId = mensajeId;
+    dto.estadoLectura = "pendiente";
+    const recibo = {
+      mensajeId,
+      origen: dto.origen,
+      conversacion,
+      esperados: new Set(destinatarios.map(clave)),
+      leidos: new Set(),
+      estadoLectura: "pendiente",
+    };
+    this.recibos.set(mensajeId, recibo);
+    if (!this.recibosPorConversacion.has(conversacion)) this.recibosPorConversacion.set(conversacion, []);
+    const ids = this.recibosPorConversacion.get(conversacion);
+    ids.push(mensajeId);
+    while (ids.length > 200) this.recibos.delete(ids.shift());
+    return dto;
+  }
+
+  _quitarLectorDeRecibos(nombre, conversacion = null) {
+    const lector = clave(nombre);
+    for (const recibo of this.recibos.values()) {
+      if (conversacion && recibo.conversacion !== conversacion) continue;
+      if (!recibo.esperados.delete(lector)) continue;
+      this._actualizarEstadoLectura(recibo);
+    }
+  }
+
+  _actualizarEstadoLectura(recibo) {
+    if (recibo.estadoLectura === "leido" || recibo.esperados.size === 0) return;
+    if (![...recibo.esperados].every((lector) => recibo.leidos.has(lector))) return;
+    recibo.estadoLectura = "leido";
+    const emisor = this.conectados.get(clave(recibo.origen));
+    if (!emisor) return;
+    this._enviar(emisor.canal, new MensajeDTO({
+      tipo: "estado_lectura",
+      mensajeId: recibo.mensajeId,
+      estadoLectura: recibo.estadoLectura,
+    }));
   }
 
   // ---- bloqueos ----
@@ -340,7 +443,7 @@ class ChatHub {
       if (origen && sinEco && clave(miembro) === clave(origen)) continue;
       if (origen && clave(miembro) !== clave(origen) && this._hayBloqueo(origen, miembro)) continue;
       const conectado = this.conectados.get(clave(miembro));
-      if (conectado) this._enviar(conectado.canal, dto);
+      if (conectado) this._enviar(conectado.canal, dto, conectado.nombre);
     }
   }
 
@@ -352,14 +455,42 @@ class ChatHub {
     for (const { nombre, canal } of this.conectados.values()) {
       if (origen && sinEco && clave(nombre) === clave(origen)) continue;
       if (origen && clave(nombre) !== clave(origen) && this._hayBloqueo(origen, nombre)) continue;
-      this._enviar(canal, dto);
+      this._enviar(canal, dto, nombre);
     }
   }
 
+  _adjuntoPara(dto, destinatario) {
+    if (!dto.adjunto || !destinatario) return dto;
+    const archivo = this.archivos.meta(dto.adjunto.id ?? dto.adjunto);
+    if (!archivo.mime.startsWith("audio/") && !archivo.mime.startsWith("video/")) return dto;
+
+    const conversacion = dto.tipo === "grupo"
+      ? `g:${dto.grupo}`
+      : dto.tipo === "privado"
+        ? `u:${clave(destinatario) === clave(dto.origen) ? dto.destino : dto.origen}`
+        : "";
+    const referencia = this.archivos.crearReferencia(archivo.id, destinatario, conversacion);
+    const miniatura = archivo.mime.startsWith("video/") ? dto.adjunto.miniatura : null;
+    const formaOnda = archivo.mime.startsWith("audio/") ? dto.adjunto.formaOnda : null;
+    const duracionMs = (archivo.mime.startsWith("audio/") || archivo.mime.startsWith("video/"))
+      ? dto.adjunto.duracionMs
+      : null;
+    return {
+      ...dto,
+      adjunto: {
+        ...archivo,
+        ...(miniatura ? { miniatura } : {}),
+        ...(formaOnda ? { formaOnda } : {}),
+        ...(Number.isInteger(duracionMs) ? { duracionMs } : {}),
+        referencia,
+      },
+    };
+  }
+
   // si un canal esta roto no debe tumbar a los demas
-  _enviar(canal, dto) {
+  _enviar(canal, dto, destinatario = null) {
     try {
-      canal.enviar(dto);
+      canal.enviar(this._adjuntoPara(dto, destinatario));
     } catch (error) {
       console.error("[chat] no se pudo enviar:", error.message);
     }

@@ -17,12 +17,23 @@ class ChatController {
   descargarArchivo = async (req, res) => {
     const archivo = this.hub.archivos.obtener(req.params.id);
     if (!archivo) throw new ValidacionError("El archivo ya no está disponible");
+    const multimedia = archivo.mime.startsWith("audio/") || archivo.mime.startsWith("video/");
+    if (multimedia && !this.hub.archivos.autorizar(archivo.id, req.query.referencia)) {
+      throw new ValidacionError("No tienes permiso para reproducir este archivo");
+    }
     res.setHeader("Content-Type", archivo.mime);
     res.setHeader("Content-Security-Policy", "sandbox");
-    res.setHeader("Cache-Control", "private, max-age=3600");
-    if (archivo.mime.startsWith("image/") && !req.query.descargar) res.setHeader("Content-Disposition", "inline");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", multimedia ? "no-store" : "private, max-age=3600");
+    if ((archivo.mime.startsWith("image/") || multimedia) && !req.query.descargar) res.setHeader("Content-Disposition", "inline");
     else res.attachment(archivo.nombre);
     res.end(archivo.buffer);
+  };
+
+  revocarReferencia = async (req) => {
+    const revocada = this.hub.archivos.revocarReferencia(req.params.id, req.params.referencia);
+    if (!revocada) throw new ValidacionError("La referencia multimedia ya no está disponible");
+    return { revocada: true };
   };
 }
 
