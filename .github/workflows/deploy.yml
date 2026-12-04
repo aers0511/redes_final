@@ -22,4 +22,4 @@ jobs:
 
     steps:
       - name: Desplegar NetSuite
-        run: /opt/netsuite/scripts/deploy.sh
+        run: bash /opt/netsuite/scripts/deploy.sh
