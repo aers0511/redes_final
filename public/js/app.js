@@ -67,8 +67,26 @@ function entrarConNombreInicial(evento) {
   $("#chat-entrada").requestSubmit();
 }
 
+function iniciarMenuMas() {
+  const menu = $("#menu-mas");
+  const movil = matchMedia("(max-width: 760px)");
+  const ajustarMenu = () => { menu.open = !movil.matches; };
+  let eraMovil = movil.matches;
+
+  ajustarMenu();
+  window.addEventListener("resize", () => {
+    if (eraMovil === movil.matches) return;
+    eraMovil = movil.matches;
+    ajustarMenu();
+  });
+  menu.addEventListener("click", (evento) => {
+    if (evento.target.closest(".menu-mas-panel button")) menu.open = false;
+  });
+}
+
 async function arrancar() {
   iniciarTema();
+  iniciarMenuMas();
   iniciarPreferencias();
   // la foto de perfil se elige en la pantalla de nombre (y se guarda sola)
   const selectorInicio = montarSelectorAvatar($("#inicio-avatar"), () => $("#nombre-inicio-input").value.trim());
