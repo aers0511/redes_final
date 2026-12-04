@@ -1,5 +1,6 @@
 // sesionChat.js - maneja a UN usuario conectado (login, mensajes, salida).
-// Es la misma logica para TCP y WebSocket; solo cambia el "canal" que recibe.
+// Es la misma logica para TCP y WebSocket; solo cambia el "canal" que recibe
+// (el canal tambien trae ip, protocolo e idLog para el registro de logs).
 const MensajeDTO = require("../../dto/mensaje.dto");
 const { validarNombre } = require("../../domain/usuario");
 const { ValidacionError } = require("../../domain/excepciones");
@@ -9,7 +10,7 @@ const MAX_TEXTO = 500;
 class SesionChat {
   constructor(hub, canal) {
     this.hub = hub;
-    this.canal = canal; // objeto con enviar(dto)
+    this.canal = canal; // objeto con enviar(dto), ip, protocolo, idLog
     this.nombre = null;
   }
 
@@ -19,6 +20,7 @@ class SesionChat {
       this._procesar(datos);
     } catch (error) {
       if (!(error instanceof ValidacionError)) console.error("[chat]", error);
+      else this._log("Rechazado", error.message, "warn");
       this.canal.enviar(MensajeDTO.error(error.message));
     }
   }
@@ -28,28 +30,57 @@ class SesionChat {
     this.nombre = null;
   }
 
+  _log(evento, detalle = "", nivel = "info") {
+    this.hub.logs.registrar({ protocolo: this.canal.protocolo, evento, ip: this.canal.ip, usuario: this.nombre ?? "", detalle, nivel });
+  }
+
   _login(datos) {
     const nombre = validarNombre(datos.nombre ?? datos.texto);
     const reanudada = this.hub.entrar(nombre, this.canal);
     this.nombre = nombre;
+    if (this.canal.idLog) this.hub.logs.actualizar(this.canal.idLog, { usuario: nombre });
+    this._log("Inicio de sesión de chat", reanudada ? "volvió a conectarse" : "nueva sesión");
     this.canal.enviar(MensajeDTO.bienvenida(nombre, reanudada));
     this.hub.enviarGruposA(nombre); // grupos a los que ya pertenecia (si se reconecta)
+    this.hub.enviarBloqueadosA(nombre);
   }
 
   _procesar(datos) {
-    if (datos.tipo === "grupo_crear") return this.hub.crearGrupo(this.nombre, datos.nombre, datos.miembros);
-    if (datos.tipo === "grupo_salir") return this.hub.salirGrupo(this.nombre, datos.grupo);
+    switch (datos.tipo) {
+      case "grupo_crear":
+        this.hub.crearGrupo(this.nombre, datos.nombre, datos.miembros);
+        return this._log("Grupo creado", String(datos.nombre ?? "").slice(0, 30));
+      case "grupo_salir":
+        this.hub.salirGrupo(this.nombre, datos.grupo);
+        return this._log("Salió de un grupo");
+      case "escribiendo":
+        return this.hub.escribiendo(this.nombre, datos); // no se registra: serian demasiados eventos
+      case "adios":
+        this.hub.despedir(this.nombre);
+        return this._log("Despedida", "se despidió del chat");
+      case "bloquear":
+        return this._log("Bloqueo", `bloqueó a ${this.hub.bloquear(this.nombre, datos.usuario)}`);
+      case "desbloquear":
+        return this._log("Desbloqueo", `desbloqueó a ${this.hub.desbloquear(this.nombre, datos.usuario)}`);
+      case "llamada":
+        return this.hub.llamada(this.nombre, datos);
+    }
 
+    const adjunto = datos.adjunto ? this.hub.archivos.meta(datos.adjunto.id ?? datos.adjunto) : null;
     const texto = String(datos.texto ?? "").trim();
-    if (!texto) return;
+    if (!texto && !adjunto) return;
     if (texto.length > MAX_TEXTO) throw new ValidacionError(`Máximo ${MAX_TEXTO} caracteres`);
+    const extra = adjunto ? ` · adjunto ${adjunto.nombre}` : "";
 
     if (datos.tipo === "grupo") {
-      this.hub.mensajeGrupo(this.nombre, datos.grupo, texto);
+      this.hub.mensajeGrupo(this.nombre, datos.grupo, texto, adjunto);
+      this._log("Mensaje de grupo", `grupo ${datos.grupo}${extra}`);
     } else if (datos.tipo === "privado") {
-      this.hub.privado(this.nombre, String(datos.destino ?? ""), texto);
+      this.hub.privado(this.nombre, String(datos.destino ?? ""), texto, adjunto);
+      this._log("Mensaje privado", `a ${datos.destino}${extra}`);
     } else {
-      this.hub.publico(this.nombre, texto); // "publico" y "texto" (nc) llegan aqui
+      this.hub.publico(this.nombre, texto, adjunto); // "publico" y "texto" (nc) llegan aqui
+      this._log("Mensaje público", extra.slice(3));
     }
   }
 }

@@ -2,7 +2,10 @@
 // Conversaciones: "" = chat general, "u:<nombre>" = privado, "g:<id>" = grupo.
 // El nombre, el historial y la conversación abierta se guardan en localStorage
 // para que el chat siga funcionando al recargar la página.
-import { el, avisar } from "./dom.js";
+import { el, avisar, formatoTamano } from "./dom.js";
+import { api, postFormulario } from "./api.js";
+import { iniciarLlamadas, llamar, procesarLlamada, errorEnLlamada, enLlamada, colgar, cerrarLocal } from "./llamadas.js";
+import { iniciarCamara, abrirCamara } from "./camara.js";
 import { leer, guardar, borrar } from "./almacen.js";
 
 const $ = (s) => document.querySelector(s);
@@ -19,6 +22,11 @@ const sinLeer = new Map();   // conversacion -> mensajes nuevos que no has visto
 let usuarios = [];      // conectados ahora
 let grupos = [];        // grupos a los que perteneces
 let reconectando = false;
+let bloqueados = [];    // personas que tienes bloqueadas
+const escribiendoDe = new Map(); // conversacion -> Map(nombre -> temporizador)
+let ultimoEscribiendo = 0;
+let sonidoActivo = leer("ns:sonido", true) !== false;
+const EMOJIS = ["😀", "😂", "🥹", "😍", "😎", "🤔", "😅", "😭", "😡", "🥳", "👍", "👎", "👏", "🙏", "💪", "🔥", "❤️", "💔", "✨", "🎉", "👋", "🙌", "👀", "✅", "❌", "⭐", "☕", "🍕", "🎶", "📎", "📞", "🚀"];
 let reingresando = false; // true mientras intentamos volver a entrar tras una caida o recarga
 let reintentos = 0;
 let temporizadorGuardado = null;
@@ -33,12 +41,30 @@ export function iniciarChat() {
     conectar();
   });
   $("#chat-form").addEventListener("submit", enviar);
-  $("#chat-salir").addEventListener("click", salirDelChat);
+  $("#chat-salir").addEventListener("click", () => salirDelChat());
   $("#chat-borrar").addEventListener("click", borrarHistorial);
   $("#grupo-nuevo").addEventListener("click", abrirDialogoGrupo);
   $("#form-grupo").addEventListener("submit", crearGrupo);
   $("#grupo-salir").addEventListener("click", salirDeGrupo);
   addEventListener("pagehide", guardarYa);
+
+  // escribiendo, adjuntos, camara, emojis
+  $("#chat-texto").addEventListener("input", avisarEscribiendo);
+  $("#chat-adjuntar").addEventListener("click", () => $("#chat-archivo").click());
+  $("#chat-archivo").addEventListener("change", (e) => { enviarArchivo(e.target.files[0]); e.target.value = ""; });
+  $("#chat-camara").addEventListener("click", () => abrirCamara(enviarArchivo));
+  $("#chat-emoji").addEventListener("click", () => { $("#chat-emojis").hidden = !$("#chat-emojis").hidden; });
+  $("#chat-emojis").replaceChildren(...EMOJIS.map((e) => el("button", { type: "button", onclick: () => insertarEmoji(e) }, e)));
+  // llamadas, bloqueos, sonido, despedida
+  $("#llamar-voz").addEventListener("click", () => llamar(destino.slice(2), "voz"));
+  $("#llamar-video").addEventListener("click", () => llamar(destino.slice(2), "video"));
+  $("#chat-bloquear").addEventListener("click", alternarBloqueo);
+  $("#chat-bloqueados").addEventListener("click", abrirBloqueados);
+  $("#chat-sonido").addEventListener("click", () => { sonidoActivo = !sonidoActivo; guardar("ns:sonido", sonidoActivo); dibujarSonido(); });
+  $("#chat-adios").addEventListener("click", despedirse);
+  dibujarSonido();
+  iniciarCamara();
+  iniciarLlamadas({ enviar: (datos) => ws?.send(JSON.stringify(datos)), avatar, alCambiar: dibujarCabecera });
 }
 
 // se llama cuando ya hay sesión web: si habia un chat guardado, vuelve a entrar solo
@@ -89,6 +115,7 @@ function conectar() {
   socket.onmessage = (evento) => recibir(JSON.parse(evento.data));
   socket.onclose = () => {
     if (socket !== ws || !nombre) return;
+    cerrarLocal(); // sin chat no hay señalizacion: se corta la llamada
     reconectar();
   };
 }
@@ -155,7 +182,23 @@ function recibir(msg) {
     case "grupos":
       actualizarGrupos(msg.grupos ?? []);
       break;
+    case "bloqueados":
+      bloqueados = msg.bloqueados ?? [];
+      dibujarLateral();
+      dibujarCabecera();
+      dibujarBloqueados();
+      break;
+    case "escribiendo":
+      alEscribir(msg);
+      break;
+    case "adios":
+      alDespedirse(msg.origen);
+      break;
+    case "llamada":
+      procesarLlamada(msg);
+      break;
     case "error":
+      errorEnLlamada();
       if (reingresando) falloReingreso();
       else if (nombre) avisar(msg.texto, true);
       else $("#chat-error").textContent = msg.texto;
@@ -165,7 +208,8 @@ function recibir(msg) {
       break;
     default:
       if (msg.origen !== nombre) sonar();
-      guardarEntrada(claveDe(msg), { msg: { tipo: msg.tipo, origen: msg.origen, destino: msg.destino, texto: msg.texto, grupo: msg.grupo, hora: hora(msg) } });
+      quitarEscribiendo(claveDe(msg), msg.origen);
+      guardarEntrada(claveDe(msg), { msg: { tipo: msg.tipo, origen: msg.origen, destino: msg.destino, texto: msg.texto, grupo: msg.grupo, hora: hora(msg), adjunto: msg.adjunto } });
   }
 }
 
@@ -184,8 +228,8 @@ function avisarCambiosPrivados(antes, ahora) {
   for (const u of ahora) if (!antes.includes(u) && u !== nombre && historial.has(`u:${u}`)) guardarEntrada(`u:${u}`, { sistema: true, texto: `${u} volvió a conectarse.` });
 }
 
-// un privado con alguien desconectado queda bloqueado
-const privadoBloqueado = () => destino.startsWith("u:") && !usuarios.includes(destino.slice(2));
+// un privado con alguien desconectado (o que bloqueaste) no deja escribir
+const privadoBloqueado = () => destino.startsWith("u:") && (!usuarios.includes(destino.slice(2)) || bloqueados.includes(destino.slice(2)));
 
 function enviar(evento) {
   evento.preventDefault();
@@ -198,6 +242,123 @@ function enviar(evento) {
   else if (destino.startsWith("g:")) datos = { tipo: "grupo", grupo: destino.slice(2), texto };
   ws.send(JSON.stringify(datos));
   campo.value = "";
+  ultimoEscribiendo = 0;
+}
+
+/* ---------- escribiendo, adjuntos, emojis ---------- */
+
+const datosDeDestino = (extra = {}) =>
+  destino.startsWith("u:") ? { tipo: "privado", destino: destino.slice(2), ...extra }
+  : destino.startsWith("g:") ? { tipo: "grupo", grupo: destino.slice(2), ...extra }
+  : { tipo: "publico", ...extra };
+
+// avisa a los demas que estas escribiendo (maximo una vez cada 2.5 s)
+function avisarEscribiendo() {
+  if (!$("#chat-texto").value || privadoBloqueado() || ws?.readyState !== WebSocket.OPEN) return;
+  if (Date.now() - ultimoEscribiendo < 2500) return;
+  ultimoEscribiendo = Date.now();
+  const ambito = destino.startsWith("u:") ? "privado" : destino.startsWith("g:") ? "grupo" : "publico";
+  ws.send(JSON.stringify({ tipo: "escribiendo", ambito, destino: destino.slice(2), grupo: destino.slice(2) }));
+}
+
+function alEscribir(msg) {
+  const clave = msg.texto === "grupo" ? `g:${msg.grupo}` : msg.texto === "privado" ? `u:${msg.origen}` : "";
+  if (!escribiendoDe.has(clave)) escribiendoDe.set(clave, new Map());
+  const mapa = escribiendoDe.get(clave);
+  clearTimeout(mapa.get(msg.origen));
+  mapa.set(msg.origen, setTimeout(() => quitarEscribiendo(clave, msg.origen), 4000));
+  pintarEscribiendo();
+}
+
+function quitarEscribiendo(clave, quien) {
+  const mapa = escribiendoDe.get(clave);
+  if (!mapa?.has(quien)) return;
+  clearTimeout(mapa.get(quien));
+  mapa.delete(quien);
+  pintarEscribiendo();
+}
+
+function pintarEscribiendo() {
+  const quienes = [...(escribiendoDe.get(destino)?.keys() ?? [])];
+  const caja = $("#chat-escribiendo");
+  caja.hidden = quienes.length === 0;
+  if (!quienes.length) return;
+  const texto = quienes.length === 1 ? `${quienes[0]} está escribiendo` : quienes.length === 2 ? `${quienes[0]} y ${quienes[1]} están escribiendo` : "Varias personas están escribiendo";
+  caja.replaceChildren(el("span", { class: "puntos", "aria-hidden": "true" }, el("i"), el("i"), el("i")), texto);
+}
+
+async function enviarArchivo(archivo) {
+  if (!archivo || privadoBloqueado() || ws?.readyState !== WebSocket.OPEN) return;
+  if (archivo.size > 8 * 1024 * 1024) return avisar("El archivo supera 8 MB", true);
+  avisar(`Subiendo ${archivo.name}…`);
+  try {
+    const datos = new FormData();
+    datos.append("archivo", archivo);
+    const meta = await postFormulario("/api/chat/archivo", datos);
+    const campo = $("#chat-texto");
+    ws.send(JSON.stringify(datosDeDestino({ texto: campo.value.trim(), adjunto: { id: meta.id } })));
+    campo.value = "";
+    avisar("Archivo enviado");
+  } catch (error) {
+    avisar(error.message, true);
+  }
+}
+
+function insertarEmoji(emoji) {
+  const campo = $("#chat-texto");
+  const ini = campo.selectionStart ?? campo.value.length;
+  const fin = campo.selectionEnd ?? ini;
+  campo.value = campo.value.slice(0, ini) + emoji + campo.value.slice(fin);
+  campo.focus();
+  campo.setSelectionRange(ini + emoji.length, ini + emoji.length);
+}
+
+/* ---------- bloqueos, despedida, sonido ---------- */
+
+function alternarBloqueo() {
+  if (!destino.startsWith("u:")) return;
+  const quien = destino.slice(2);
+  const bloqueado = bloqueados.includes(quien);
+  if (!bloqueado && !confirm(`¿Bloquear a ${quien}? No te llegarán sus mensajes ni llamadas y no podrás escribirle.`)) return;
+  ws?.send(JSON.stringify({ tipo: bloqueado ? "desbloquear" : "bloquear", usuario: quien }));
+}
+
+function abrirBloqueados() {
+  dibujarBloqueados();
+  $("#dlg-bloqueados").showModal();
+}
+
+function dibujarBloqueados() {
+  const n = $("#chat-bloqueados-n");
+  n.hidden = bloqueados.length === 0;
+  n.textContent = bloqueados.length;
+  $("#bloqueados-lista").replaceChildren(
+    ...(bloqueados.length
+      ? bloqueados.map((u) =>
+          el("div", { class: "miembro" }, avatar(u), el("span", { class: "crece" }, u),
+            el("button", { class: "texto", type: "button", onclick: () => ws?.send(JSON.stringify({ tipo: "desbloquear", usuario: u })) }, "Desbloquear"))
+        )
+      : [el("p", { class: "vacio" }, "No tienes a nadie bloqueado.")])
+  );
+}
+
+function despedirse() {
+  if (!confirm("¿Despedirte de todos y salir del chat? Se borrará el historial guardado en este navegador.")) return;
+  ws?.send(JSON.stringify({ tipo: "adios" }));
+  setTimeout(() => salirDelChat(false), 150); // deja que el mensaje salga antes de cerrar
+}
+
+// alguien se despidio: se anota en el general, en su chat privado y en los grupos donde estaba
+function alDespedirse(quien) {
+  const texto = `👋 ${quien} se despidió`;
+  const claves = new Set([""]);
+  if (historial.has(`u:${quien}`)) claves.add(`u:${quien}`);
+  for (const g of grupos) if (g.miembros.includes(quien)) claves.add(`g:${g.id}`);
+  for (const clave of claves) guardarEntrada(clave, { sistema: true, texto, hora: "" });
+}
+
+function dibujarSonido() {
+  $("#chat-sonido").textContent = `Sonido: ${sonidoActivo ? "sí" : "no"}`;
 }
 
 function borrarTodo() {
@@ -207,8 +368,9 @@ function borrarTodo() {
   borrar(CLAVE_GUARDADO);
 }
 
-function salirDelChat() {
-  if (!confirm("¿Salir del chat? Se borrará el historial guardado en este navegador.")) return;
+function salirDelChat(confirmar = true) {
+  if (confirmar && !confirm("¿Salir del chat? Se borrará el historial guardado en este navegador.")) return;
+  colgar();
   const socket = ws;
   nombre = null;
   ws = null;
@@ -218,6 +380,8 @@ function salirDelChat() {
   sinLeer.clear();
   grupos = [];
   usuarios = [];
+  bloqueados = [];
+  escribiendoDe.clear();
   destino = "";
   $("#chat-sala").hidden = true;
   $("#chat-entrada").hidden = false;
@@ -334,7 +498,7 @@ function dibujarLateral() {
   const previos = [...historial.keys()].filter((k) => k.startsWith("u:")).map((k) => k.slice(2)).filter((u) => !enLinea.includes(u));
   $("#chat-usuarios").replaceChildren(
     ...(enLinea.length || previos.length
-      ? [...enLinea.map((u) => item(`u:${u}`, u, { icono: avatar(u, "en-linea") })), ...previos.map((u) => item(`u:${u}`, `${u} (desconectado)`, { icono: avatar(u), apagado: true }))]
+      ? [...enLinea.map((u) => item(`u:${u}`, bloqueados.includes(u) ? `${u} (bloqueado)` : u, { icono: avatar(u, "en-linea"), apagado: bloqueados.includes(u) })), ...previos.map((u) => item(`u:${u}`, `${u} (desconectado)`, { icono: avatar(u), apagado: true }))]
       : [el("p", { class: "lateral-vacio" }, "Nadie más en línea")])
   );
 }
@@ -353,10 +517,18 @@ function dibujarCabecera() {
   $("#chat-subtitulo").textContent = subtitulo;
   $("#chat-borrar").disabled = !(historial.get(destino)?.length);
   $("#grupo-salir").hidden = !grupo;
+  const privado = destino.startsWith("u:") ? destino.slice(2) : null;
+  const enLineaPriv = privado && usuarios.includes(privado);
+  const yoBloquee = privado && bloqueados.includes(privado);
+  $("#chat-bloquear").hidden = !(privado && (enLineaPriv || yoBloquee));
+  $("#chat-bloquear").textContent = yoBloquee ? "Desbloquear" : "Bloquear";
+  const puedeLlamar = Boolean(enLineaPriv && !yoBloquee && ws?.readyState === WebSocket.OPEN && !enLlamada());
+  $("#llamar-voz").hidden = !puedeLlamar;
+  $("#llamar-video").hidden = !puedeLlamar;
   const bloqueado = privadoBloqueado();
-  $("#chat-texto").disabled = bloqueado;
-  $("#chat-form button[type=submit]").disabled = bloqueado;
-  if (bloqueado) { $("#chat-texto").placeholder = `${destino.slice(2)} está desconectado`; return; }
+  for (const id of ["#chat-texto", "#chat-adjuntar", "#chat-camara", "#chat-emoji", "#chat-form button[type=submit]"]) $(id).disabled = bloqueado;
+  if (bloqueado) { $("#chat-texto").placeholder = yoBloquee ? `Bloqueaste a ${privado}` : `${privado} está desconectado`; pintarEscribiendo(); return; }
+  pintarEscribiendo();
   $("#chat-texto").placeholder = grupo ? `Mensaje para ${grupo.nombre}` : destino.startsWith("u:") ? `Mensaje privado para ${destino.slice(2)}` : "Mensaje para todos";
 }
 
@@ -394,9 +566,22 @@ function crearNodo(entrada) {
   const mostrarQuien = !mio && msg.tipo !== "privado";
   return el("div", { class: `burbuja ${mio ? "mio" : ""} ${msg.tipo === "privado" ? "privado" : ""}`.trim() },
     mostrarQuien ? el("div", { class: "quien", style: `--tono:${tono(msg.origen)}` }, msg.origen) : null,
-    el("div", { class: "texto-msg" }, msg.texto),
+    msg.adjunto ? crearAdjunto(msg.adjunto) : null,
+    msg.texto ? el("div", { class: "texto-msg" }, msg.texto) : null,
     msg.hora ? el("div", { class: "hora" }, msg.hora) : null
   );
+}
+
+function crearAdjunto(a) {
+  const url = `/api/chat/archivo/${a.id}`;
+  if (a.mime?.startsWith("image/")) {
+    const img = el("img", { class: "adjunto-img", src: url, alt: a.nombre, loading: "lazy" });
+    img.addEventListener("error", () => img.replaceWith(el("div", { class: "adjunto-caduco" }, `${a.nombre} (ya no está disponible)`)));
+    return el("a", { href: url, target: "_blank", rel: "noopener" }, img);
+  }
+  return el("a", { class: "adjunto-archivo", href: `${url}?descargar=1`, download: a.nombre },
+    el("span", { class: "adjunto-icono", "aria-hidden": "true" }, "📄"),
+    el("span", { class: "adjunto-datos" }, el("strong", {}, a.nombre), el("small", {}, formatoTamano(a.tamano))));
 }
 
 function tono(texto) {
@@ -422,6 +607,7 @@ function mostrarAviso(texto) {
 // sonido corto de notificacion (generado con Web Audio, no necesita archivo)
 let audio = null;
 function sonar() {
+  if (!sonidoActivo) return;
   try {
     audio ??= new AudioContext();
     if (audio.state === "suspended") audio.resume();

@@ -2,6 +2,7 @@
 const net = require("net");
 const SesionChat = require("./sesionChat");
 const MensajeDTO = require("../../dto/mensaje.dto");
+const { limpiar } = require("../../domain/ip");
 const { codificar, decodificar, LectorLineas } = require("../../domain/protocolo");
 
 const INACTIVIDAD_MS = 10 * 60 * 1000;
@@ -20,7 +21,9 @@ class ServidorTcp {
 
   _atender(socket) {
     const lector = new LectorLineas();
-    const canal = { enviar: (dto) => socket.write(codificar(dto)) };
+    const ip = limpiar(socket.remoteAddress);
+    const idLog = this.hub.logs.abrir({ protocolo: "TCP", ip, detalle: `Conexión al chat · puerto remoto ${socket.remotePort}` });
+    const canal = { enviar: (dto) => socket.write(codificar(dto)), ip, protocolo: "TCP", idLog };
     const sesion = new SesionChat(this.hub, canal);
 
     socket.setTimeout(INACTIVIDAD_MS, () => socket.destroy());
@@ -33,7 +36,7 @@ class ServidorTcp {
         canal.enviar(MensajeDTO.error(error.message));
       }
     });
-    socket.on("close", () => sesion.cerrar());
+    socket.on("close", () => { sesion.cerrar(); this.hub.logs.cerrar(idLog); });
     socket.on("error", () => socket.destroy());
   }
 }

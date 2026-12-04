@@ -14,6 +14,14 @@ class SmtpService {
     });
   }
 
+  async verificar() {
+    try {
+      await this.transporte.verify();
+    } catch (error) {
+      throw new ServicioError(`SMTP no responde: ${error.message}`);
+    }
+  }
+
   async enviar({ para, asunto, texto, adjuntos = [] }) {
     if (!para || !asunto) throw new ValidacionError("Falta el destinatario o el asunto");
     try {

@@ -1,6 +1,7 @@
 // servidorUdp.js - servicio de estado por UDP (datagramas, sin conexion).
 // Sirve para consultas rapidas: nc -u host 5001  y escribir PING o USUARIOS.
 const dgram = require("dgram");
+const { limpiar } = require("../../domain/ip");
 
 class ServidorUdp {
   constructor(hub, puerto) {
@@ -12,7 +13,9 @@ class ServidorUdp {
     const socket = dgram.createSocket("udp4");
 
     socket.on("message", (mensaje, remoto) => {
-      const respuesta = this._responder(mensaje.toString().trim().toUpperCase());
+      const comando = mensaje.toString().trim().toUpperCase().slice(0, 40);
+      this.hub.logs.registrar({ protocolo: "UDP", evento: `Datagrama ${comando || "(vacío)"}`, ip: limpiar(remoto.address), detalle: `puerto remoto ${remoto.port}` });
+      const respuesta = this._responder(comando);
       socket.send(respuesta + "\n", remoto.port, remoto.address);
     });
     socket.on("error", (error) => console.error("[chat] UDP:", error.message));

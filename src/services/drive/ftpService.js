@@ -31,6 +31,17 @@ class FtpService {
     return this._usar((cliente) => cliente.downloadTo(salida, origen));
   }
 
+  // para previsualizar: revisa el tamaño antes (alListo prepara las cabeceras) y despues manda el contenido
+  vista(ruta, salida, maximo, alListo) {
+    const origen = this._limpiarRuta(ruta);
+    return this._usar(async (cliente) => {
+      const tamano = await cliente.size(origen);
+      if (tamano > maximo) throw new ValidacionError("El archivo es demasiado grande para previsualizarlo");
+      alListo(tamano);
+      await cliente.downloadTo(salida, origen);
+    });
+  }
+
   crearCarpeta(rutaPadre, nombre) {
     const destino = path.posix.join(this._limpiarRuta(rutaPadre), this._limpiarNombre(nombre));
     return this._usar((cliente) => cliente.ensureDir(destino));

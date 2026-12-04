@@ -37,6 +37,15 @@ class ImapService {
     });
   }
 
+  eliminar(id) {
+    const uid = Number(id);
+    if (!Number.isInteger(uid) || uid < 1) throw new ValidacionError("Id de correo inválido");
+    return this._usarBuzon(async (cliente) => {
+      const borrado = await cliente.messageDelete(String(uid), { uid: true });
+      if (!borrado) throw new ValidacionError("No se pudo eliminar el correo");
+    });
+  }
+
   async _usarBuzon(accion) {
     const cliente = new ImapFlow({
       host: this.config.host,

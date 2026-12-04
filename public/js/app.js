@@ -3,11 +3,12 @@ import { api, post } from "./api.js";
 import { iniciarCorreo, mostrarCorreo } from "./correo.js";
 import { iniciarDrive, mostrarDrive } from "./drive.js";
 import { iniciarChat, reanudarChat, olvidarChat } from "./chat.js";
+import { iniciarLogs, mostrarLogs } from "./logs.js";
 import { iniciarTema } from "./tema.js";
 import { leer, guardar } from "./almacen.js";
 
 const $ = (s) => document.querySelector(s);
-const alMostrar = { correo: mostrarCorreo, drive: mostrarDrive, chat: () => {} };
+const alMostrar = { correo: mostrarCorreo, drive: mostrarDrive, chat: () => {}, logs: mostrarLogs };
 
 function mostrarLogin() {
   $("#app").hidden = true;
@@ -69,6 +70,7 @@ async function arrancar() {
   iniciarCorreo();
   iniciarDrive();
   iniciarChat();
+  iniciarLogs();
 
   $("#form-login").addEventListener("submit", iniciarSesion);
   $("#form-nombre-inicio").addEventListener("submit", entrarConNombreInicial);

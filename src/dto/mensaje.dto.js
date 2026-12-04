@@ -1,7 +1,9 @@
 // mensaje.dto.js - lo que viaja por el chat (solo guarda datos)
 class MensajeDTO {
-  constructor({ tipo, origen = "", destino = "", texto = "", usuarios = null, grupo = "", grupos = null, reanudada = false }) {
-    this.tipo = tipo; // publico, privado, grupo, sistema, usuarios, grupos, bienvenida, error
+  constructor({ tipo, origen = "", destino = "", texto = "", usuarios = null, grupo = "", grupos = null, reanudada = false, adjunto = null, bloqueados = null, subtipo = "", id = "", medio = "", datos = null }) {
+    // publico, privado, grupo, sistema, usuarios, grupos, bienvenida, error,
+    // escribiendo, adios, bloqueados, llamada
+    this.tipo = tipo;
     this.origen = origen;
     this.destino = destino;
     this.texto = texto;
@@ -9,6 +11,12 @@ class MensajeDTO {
     this.grupo = grupo;   // id del grupo (mensajes de grupo)
     this.grupos = grupos; // lista de grupos del usuario
     this.reanudada = reanudada; // bienvenida: true si volvio a tiempo (recarga) y conserva sus chats
+    this.adjunto = adjunto;       // { id, nombre, mime, tamano } si el mensaje trae un archivo
+    this.bloqueados = bloqueados; // lista de personas que bloqueaste
+    this.subtipo = subtipo;       // llamadas: invitar, aceptar, rechazar, colgar, senal...
+    this.id = id;                 // llamadas: id de la llamada
+    this.medio = medio;           // llamadas: voz | video
+    this.datos = datos;           // llamadas: SDP / candidatos ICE
     this.hora = new Date().toTimeString().slice(0, 8);
   }
 
@@ -17,6 +25,7 @@ class MensajeDTO {
   static bienvenida(nombre, reanudada = false) { return new MensajeDTO({ tipo: "bienvenida", origen: nombre, reanudada }); }
   static salio(nombre) { return new MensajeDTO({ tipo: "salio", origen: nombre }); }
   static usuarios(lista) { return new MensajeDTO({ tipo: "usuarios", usuarios: lista }); }
+  static listaBloqueados(lista) { return new MensajeDTO({ tipo: "bloqueados", bloqueados: lista }); }
   static listaGrupos(lista) { return new MensajeDTO({ tipo: "grupos", grupos: lista }); }
 }
 

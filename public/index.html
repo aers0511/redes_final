@@ -62,6 +62,10 @@
         </svg>
         <span>Chat</span>
       </button>
+      <button class="menu-item" data-vista="logs">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16M4 10h16M4 14.5h10M4 19h7"/></svg>
+        <span>Logs</span>
+      </button>
       <button type="button" class="menu-tema" data-tema-boton aria-label="Cambiar entre modo claro y oscuro"><span class="t-claro">Modo oscuro</span><span class="t-oscuro">Modo claro</span><svg
           class="i-sol" viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="12" cy="12" r="4" />
@@ -83,10 +87,29 @@
             <button class="activo" data-protocolo="imap">IMAP</button>
             <button data-protocolo="pop3">POP3</button>
           </div>
+          <button id="correo-filtros-btn" class="secundario" type="button" aria-expanded="false" aria-controls="correo-filtros">Filtros</button>
+          <button id="correo-contactos" class="secundario" type="button">Contactos</button>
+          <button id="correo-cuenta" class="secundario" type="button">Cuenta</button>
           <button id="correo-actualizar" class="secundario">Actualizar</button>
           <button id="correo-redactar" class="primario">Redactar</button>
         </div>
       </header>
+      <div id="correo-filtros" class="filtros-panel" hidden>
+        <input id="f-de" type="search" placeholder="Remitente" aria-label="Filtrar por remitente">
+        <input id="f-asunto" type="search" placeholder="Asunto" aria-label="Filtrar por asunto">
+        <label class="campo-inline">Desde <input id="f-desde" type="date"></label>
+        <label class="campo-inline">Hasta <input id="f-hasta" type="date"></label>
+        <label class="check"><input id="f-nolei" type="checkbox"> No leídos</label>
+        <label class="check"><input id="f-dest" type="checkbox"> Destacados</label>
+        <label class="campo-inline">Orden
+          <select id="correo-orden"><option value="nuevo">Más nuevos</option><option value="viejo">Más antiguos</option></select>
+        </label>
+        <label class="campo-inline">Cargar
+          <select id="correo-limite"><option value="20">20</option><option value="50">50</option><option value="100">100</option></select>
+        </label>
+        <button id="f-limpiar" class="texto" type="button">Limpiar filtros</button>
+        <span id="correo-conteo" class="suave"></span>
+      </div>
       <div id="correo-panel" class="dividido">
         <ul id="correo-lista" class="lista"></ul>
         <article id="correo-lector" class="lector">
@@ -105,6 +128,10 @@
         <input id="drive-filtro" class="filtro" type="search" placeholder="Buscar en esta carpeta"
           aria-label="Buscar en esta carpeta">
         <div class="acciones">
+          <div class="segmentos" role="group" aria-label="Tipo de vista">
+            <button class="activo" data-drive-vista="lista" type="button">Lista</button>
+            <button data-drive-vista="cuadricula" type="button">Miniaturas</button>
+          </div>
           <button id="drive-carpeta" class="secundario">Nueva carpeta</button>
           <label class="boton primario">Subir archivo<input id="drive-subir" type="file" hidden></label>
         </div>
@@ -145,19 +172,33 @@
             <h3>Personas</h3>
             <div id="chat-usuarios"></div>
           </section>
+          <div class="lateral-pie">
+            <button id="chat-bloqueados" class="texto" type="button">Bloqueados <span id="chat-bloqueados-n" class="nuevos" hidden></span></button>
+            <button id="chat-sonido" class="texto" type="button">Sonido: sí</button>
+            <button id="chat-adios" class="texto peligro" type="button" title="Despedirte de todos y salir del chat">👋 Adiós</button>
+          </div>
         </aside>
         <div class="chat-central">
           <div id="chat-aviso" class="aviso" hidden></div>
           <div class="chat-titulo">
             <div class="titulo-texto"><strong id="chat-titulo"></strong><small id="chat-subtitulo"></small></div>
             <div class="chat-titulo-acciones">
+              <button id="llamar-voz" class="icono-btn" type="button" title="Llamada de voz" aria-label="Llamada de voz" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3.5l1.8 4.5-2.2 1.4a11 11 0 0 0 5 5l1.4-2.2L19 14.5V18a1.5 1.5 0 0 1-1.6 1.5C10.4 19 5 13.6 4.5 6.6A1.5 1.5 0 0 1 5 4z"/></svg></button>
+              <button id="llamar-video" class="icono-btn" type="button" title="Videollamada" aria-label="Videollamada" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6.5" width="12" height="11" rx="2.5"/><path d="m15 11 5-3v8l-5-3z"/></svg></button>
+              <button id="chat-bloquear" class="texto peligro" type="button" hidden>Bloquear</button>
               <button id="chat-borrar" class="texto peligro" type="button">Borrar historial</button>
               <button id="grupo-salir" class="texto peligro" type="button" hidden>Salir del grupo</button>
             </div>
           </div>
           <div id="chat-mensajes" class="mensajes" aria-live="polite"></div>
+          <div id="chat-escribiendo" class="escribiendo" hidden></div>
           <form id="chat-form" class="chat-form">
+            <div id="chat-emojis" class="emojis" hidden></div>
             <div class="chat-fila">
+              <button id="chat-adjuntar" class="icono-btn" type="button" title="Adjuntar archivo (máx. 8 MB)" aria-label="Adjuntar archivo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.7 4.7L9.2 17.2a1.7 1.7 0 0 1-2.4-2.4L14.5 7"/></svg></button>
+              <input id="chat-archivo" type="file" hidden>
+              <button id="chat-camara" class="icono-btn" type="button" title="Tomar foto" aria-label="Tomar foto"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.2-2h6.6l1.2 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.3"/></svg></button>
+              <button id="chat-emoji" class="icono-btn" type="button" title="Emojis" aria-label="Emojis"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/></svg></button>
               <input id="chat-texto" type="text" placeholder="Mensaje" maxlength="500" autocomplete="off" required>
               <button class="primario" type="submit">Enviar</button>
             </div>
@@ -165,20 +206,149 @@
         </div>
       </div>
     </section>
+
+    <!-- LOGS -->
+    <section id="vista-logs" class="vista" hidden>
+      <header class="barra">
+        <div class="logs-titulo"><h2>Logs de protocolos</h2><span id="logs-estado" class="pill">Conectando…</span></div>
+        <input id="logs-filtro" class="filtro" type="search" placeholder="Buscar IP, usuario o evento" aria-label="Buscar en los logs">
+        <div class="acciones">
+          <button id="logs-pausa" class="secundario" type="button">Pausar</button>
+          <button id="logs-limpiar" class="secundario" type="button">Limpiar vista</button>
+          <button id="logs-exportar" class="secundario" type="button">Exportar CSV</button>
+        </div>
+      </header>
+      <div class="logs-cuerpo">
+        <div id="logs-protocolos" class="protocolos" aria-label="Protocolos (clic para filtrar)"></div>
+        <section class="panel">
+          <h3>En ejecución ahora <span id="logs-n-activos" class="contador">0</span></h3>
+          <div class="tabla-scroll">
+            <table class="tabla"><thead><tr><th>Protocolo</th><th>IP</th><th>Usuario</th><th>Detalle</th><th>Desde</th></tr></thead><tbody id="logs-activos"></tbody></table>
+          </div>
+        </section>
+        <section class="panel panel-historial">
+          <h3>Historial <span id="logs-n-historial" class="contador">0</span></h3>
+          <div class="tabla-scroll">
+            <table class="tabla"><thead><tr><th>Hora</th><th>Protocolo</th><th>Evento</th><th>IP</th><th>Usuario</th><th>Detalle</th></tr></thead><tbody id="logs-historial"></tbody></table>
+          </div>
+        </section>
+      </div>
+    </section>
+  </div>
+
+  <dialog id="dlg-bloqueados">
+    <div class="dialogo">
+      <h3>Personas bloqueadas</h3>
+      <p class="suave">No te llegan sus mensajes ni llamadas y no puedes escribirles. Solo se aplica mientras ambos sigan en el chat.</p>
+      <div id="bloqueados-lista" class="miembros"></div>
+      <div class="dialogo-botones"><button type="button" class="secundario" data-cerrar>Cerrar</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="dlg-camara">
+    <div class="dialogo">
+      <h3>Tomar foto</h3>
+      <div class="camara">
+        <video id="camara-video" autoplay playsinline muted></video>
+        <img id="camara-foto" alt="Foto tomada" hidden>
+      </div>
+      <p id="camara-error" class="error" role="alert"></p>
+      <div class="dialogo-botones">
+        <button type="button" class="secundario" id="camara-cancelar">Cancelar</button>
+        <button type="button" class="secundario" id="camara-repetir" hidden>Repetir</button>
+        <button type="button" class="primario" id="camara-capturar">Tomar foto</button>
+        <button type="button" class="primario" id="camara-enviar" hidden>Enviar foto</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="llamada-entrante" class="llamada-entrante" role="alertdialog" aria-label="Llamada entrante" hidden>
+    <span id="entrante-avatar" class="avatar"></span>
+    <div class="entrante-datos"><strong id="entrante-nombre"></strong><small id="entrante-medio"></small></div>
+    <button id="entrante-rechazar" class="llamada-btn rojo" type="button" title="Rechazar" aria-label="Rechazar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14.5c5-4.5 13-4.5 18 0l-1.5 3-3.5-1.2V13.5a12 12 0 0 0-7 0v2.8L4.5 17.5z"/></svg></button>
+    <button id="entrante-contestar" class="llamada-btn verde" type="button" title="Contestar" aria-label="Contestar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3.5l1.8 4.5-2.2 1.4a11 11 0 0 0 5 5l1.4-2.2L19 14.5V18a1.5 1.5 0 0 1-1.6 1.5C10.4 19 5 13.6 4.5 6.6A1.5 1.5 0 0 1 5 4z"/></svg></button>
+  </div>
+
+  <div id="llamada" class="llamada" role="dialog" aria-label="Llamada" hidden>
+    <video id="llamada-remoto" autoplay playsinline></video>
+    <div id="llamada-voz" class="llamada-voz"><span id="llamada-avatar" class="avatar"></span></div>
+    <div class="llamada-info"><strong id="llamada-nombre"></strong><small id="llamada-estado"></small></div>
+    <video id="llamada-local" class="llamada-local" autoplay playsinline muted></video>
+    <div class="llamada-controles">
+      <button id="llamada-mic" class="llamada-btn" type="button" title="Silenciar micrófono" aria-label="Silenciar micrófono" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="10" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></svg></button>
+      <button id="llamada-cam" class="llamada-btn" type="button" title="Apagar cámara" aria-label="Apagar cámara" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6.5" width="12" height="11" rx="2.5"/><path d="m15 11 5-3v8l-5-3z"/></svg></button>
+      <button id="llamada-colgar" class="llamada-btn rojo" type="button" title="Colgar" aria-label="Colgar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14.5c5-4.5 13-4.5 18 0l-1.5 3-3.5-1.2V13.5a12 12 0 0 0-7 0v2.8L4.5 17.5z"/></svg></button>
+    </div>
   </div>
 
   <dialog id="dlg-redactar">
     <form id="form-redactar" class="dialogo">
       <h3>Mensaje nuevo</h3>
-      <input name="para" type="email" placeholder="Para" multiple required>
+      <div class="campo-con-boton">
+        <input name="para" type="email" placeholder="Para (separa con comas)" multiple required list="lista-contactos" autocomplete="off">
+        <button id="redactar-contactos" type="button" class="secundario">Contactos</button>
+      </div>
+      <datalist id="lista-contactos"></datalist>
       <input name="asunto" type="text" placeholder="Asunto" required>
       <textarea name="texto" rows="8" placeholder="Escribe tu mensaje"></textarea>
       <input name="adjuntos" type="file" multiple>
+      <label class="check"><input id="redactar-firma" type="checkbox" checked> Incluir mi firma</label>
+      <p id="redactar-borrador" class="suave" hidden></p>
       <div class="dialogo-botones">
-        <button type="button" class="secundario" data-cerrar>Cancelar</button>
+        <button type="button" class="texto peligro" id="redactar-descartar">Descartar</button>
+        <button type="button" class="secundario" data-cerrar>Cerrar</button>
         <button type="submit" class="primario">Enviar correo</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="dlg-contactos" class="ancho">
+    <div class="dialogo">
+      <h3>Contactos guardados</h3>
+      <form id="form-contacto" class="contacto-form">
+        <input name="nombre" type="text" placeholder="Nombre" maxlength="60" autocomplete="off">
+        <input name="correo" type="email" placeholder="correo@ejemplo.com" required autocomplete="off">
+        <button class="primario" type="submit" id="contacto-guardar">Añadir</button>
+        <button class="texto" type="button" id="contacto-cancelar" hidden>Cancelar</button>
+      </form>
+      <input id="contactos-buscar" type="search" placeholder="Buscar contacto" aria-label="Buscar contacto">
+      <div id="contactos-lista" class="miembros contactos"></div>
+      <div class="dialogo-botones">
+        <button type="button" class="secundario" id="contactos-exportar">Exportar CSV</button>
+        <button type="button" class="secundario" data-cerrar>Cerrar</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="dlg-cuenta" class="ancho">
+    <div class="dialogo">
+      <h3>Mi cuenta de correo</h3>
+      <div id="cuenta-datos" class="cuenta-datos"><p class="suave">Cargando…</p></div>
+      <h4>Firma</h4>
+      <textarea id="cuenta-firma" rows="3" placeholder="Se añade al final de los mensajes que envíes"></textarea>
+      <h4>Datos locales</h4>
+      <p class="suave">Leídos, destacados, contactos y firma se guardan solo en este navegador.</p>
+      <div class="dialogo-botones izquierda">
+        <button type="button" class="secundario" id="cuenta-limpiar-estado">Borrar leídos y destacados</button>
+      </div>
+      <div class="dialogo-botones">
+        <button type="button" class="secundario" data-cerrar>Cerrar</button>
+        <button type="button" class="primario" id="cuenta-guardar">Guardar firma</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="dlg-vista" class="vista-previa">
+    <div class="dialogo">
+      <div class="vp-cabecera"><strong id="vp-nombre"></strong><small id="vp-info" class="suave"></small></div>
+      <div id="vp-cuerpo" class="vp-cuerpo"></div>
+      <div class="dialogo-botones">
+        <button type="button" class="texto" id="vp-anterior">‹ Anterior</button>
+        <button type="button" class="texto" id="vp-siguiente">Siguiente ›</button>
+        <a id="vp-descargar" class="boton secundario" download>Descargar</a>
+        <button type="button" class="primario" data-cerrar>Cerrar</button>
+      </div>
+    </div>
   </dialog>
 
   <dialog id="dlg-carpeta">

@@ -13,6 +13,9 @@ const AuthController = require("./controllers/authController");
 const CorreoController = require("./controllers/correoController");
 const DriveController = require("./controllers/driveController");
 const ChatController = require("./controllers/chatController");
+const LogsController = require("./controllers/logsController");
+const LogService = require("./services/logs/logService");
+const { ipDeReq } = require("./domain/ip");
 const { manejadorErrores } = require("./controllers/base");
 const crearRutas = require("./routes");
 
@@ -20,7 +23,7 @@ function cabecerasSeguridad(req, res, next) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Referrer-Policy", "same-origin");
-  res.setHeader("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; img-src 'self' data: https:; frame-ancestors 'none'");
+  res.setHeader("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; img-src 'self' data: blob: https:; frame-ancestors 'none'");
   next();
 }
 
@@ -29,7 +32,8 @@ function crearAplicacion({ servirArchivos = false } = {}) {
     throw new Error("Faltan APP_CLAVE o SESSION_SECRET en las variables de entorno.");
   }
 
-  const hub = new ChatHub();
+  const logs = new LogService();
+  const hub = new ChatHub(logs);
   const auth = new AuthService(settings.web);
   const ftp = new FtpService(settings.ftp);
   const smtp = new SmtpService(settings.correo);
@@ -37,9 +41,11 @@ function crearAplicacion({ servirArchivos = false } = {}) {
 
   const rutas = crearRutas({
     authController: new AuthController(auth),
-    correoController: new CorreoController(smtp, lectores),
+    correoController: new CorreoController(smtp, lectores, settings.correo),
     driveController: new DriveController(ftp),
     chatController: new ChatController(hub),
+    logsController: new LogsController(logs),
+    logs,
   });
 
   const app = express();
@@ -69,6 +75,23 @@ function crearAplicacion({ servirArchivos = false } = {}) {
       originalUrl: req.originalUrl,
       entorno: process.env.VERCEL ? "Vercel" : "Local"
     });
+  });
+
+  // registro HTTP general (las operaciones SMTP/IMAP/POP3/FTP se registran aparte, con su protocolo)
+  app.use("/api", (req, res, next) => {
+    if (req.path === "/logs/flujo") return next();
+    const inicio = Date.now();
+    res.on("finish", () => {
+      if (res.locals.trazado) return;
+      logs.registrar({
+        protocolo: "HTTP",
+        evento: `${req.method} ${req.originalUrl.split("?")[0]}`,
+        ip: ipDeReq(req),
+        detalle: `${res.statusCode} · ${Date.now() - inicio} ms`,
+        nivel: res.statusCode >= 500 ? "error" : res.statusCode >= 400 ? "warn" : "info",
+      });
+    });
+    next();
   });
 
   app.use("/api", rutas);
