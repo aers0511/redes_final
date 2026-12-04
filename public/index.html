@@ -152,11 +152,11 @@
 
     <!-- DRIVE -->
     <section id="vista-drive" class="vista" hidden>
-      <header class="barra">
-        <nav id="drive-ruta" class="ruta" aria-label="Ruta"></nav>
+      <header class="barra drive-barra">
+        <nav id="drive-ruta" class="ruta drive-ruta" aria-label="Ruta"></nav>
         <input id="drive-filtro" class="filtro" type="search" placeholder="Buscar en esta carpeta"
           aria-label="Buscar en esta carpeta">
-        <div class="acciones">
+        <div class="acciones drive-acciones">
           <div class="segmentos" role="group" aria-label="Tipo de vista">
             <button class="activo" data-drive-vista="lista" type="button">Lista</button>
             <button data-drive-vista="cuadricula" type="button">Miniaturas</button>
@@ -239,10 +239,10 @@
 
     <!-- LOGS -->
     <section id="vista-logs" class="vista" hidden>
-      <header class="barra">
+      <header class="barra logs-barra">
         <div class="logs-titulo"><h2>Logs de protocolos</h2><span id="logs-estado" class="pill">Conectando…</span></div>
         <input id="logs-filtro" class="filtro" type="search" placeholder="Buscar IP, usuario o evento" aria-label="Buscar en los logs">
-        <div class="acciones">
+        <div class="acciones logs-acciones">
           <button id="logs-pausa" class="secundario" type="button">Pausar</button>
           <button id="logs-limpiar" class="secundario" type="button">Limpiar vista</button>
           <button id="logs-exportar" class="secundario" type="button">Exportar CSV</button>
