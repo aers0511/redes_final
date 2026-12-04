@@ -23,6 +23,8 @@ class ChatHub {
     this.saliendo = new Map();   // nombre en minusculas -> temporizador para quitarlo de sus grupos
     this.bloqueos = new Map();   // quien bloquea (minusculas) -> Map(bloqueado minusculas -> nombre)
     this.llamadas = new Map();   // id -> { id, a, b, medio, estado, idLog, timbre }
+    this.recibos = new Map();    // mensajeId -> { origen, conversacion, esperados, leidos, estadoLectura }
+    this.recibosPorConversacion = new Map(); // conversacion -> IDs ordenados para acotar la memoria
     logs.resolverUsuario = (ip) => this.usuarioDeIp(ip);
   }
 
@@ -51,6 +53,7 @@ class ChatHub {
 
     const temporizador = setTimeout(() => {
       this.saliendo.delete(k);
+      this._quitarLectorDeRecibos(nombre);
       this.archivos.revocarParticipante(nombre);
       this._quitarDeGrupos(nombre);
       this._olvidarBloqueos(nombre);
@@ -74,7 +77,11 @@ class ChatHub {
 
   // ---- mensajes ----
   publico(origen, texto, adjunto = null) {
-    this._difundir(new MensajeDTO({ tipo: "publico", origen, texto, adjunto }), origen);
+    const destinatarios = [...this.conectados.values()]
+      .filter(({ nombre }) => clave(nombre) !== clave(origen) && !this._hayBloqueo(origen, nombre))
+      .map(({ nombre }) => nombre);
+    const dto = this._registrarRecibo(new MensajeDTO({ tipo: "publico", origen, texto, adjunto }), "publico", destinatarios);
+    this._difundir(dto, origen);
   }
 
   privado(origen, destino, texto, adjunto = null) {
@@ -82,7 +89,12 @@ class ChatHub {
     if (!receptor) throw new ValidacionError(`${destino} no está conectado`);
     this._validarContacto(origen, receptor.nombre);
 
-    const dto = new MensajeDTO({ tipo: "privado", origen, destino: receptor.nombre, texto, adjunto });
+    const destinatarios = clave(receptor.nombre) === clave(origen) ? [] : [receptor.nombre];
+    const dto = this._registrarRecibo(
+      new MensajeDTO({ tipo: "privado", origen, destino: receptor.nombre, texto, adjunto }),
+      `u:${[clave(origen), clave(receptor.nombre)].sort().join(":")}`,
+      destinatarios,
+    );
     this._enviar(receptor.canal, dto, receptor.nombre);
     if (clave(receptor.nombre) !== clave(origen)) {
       // el que lo manda tambien ve su mensaje
@@ -147,11 +159,20 @@ class ChatHub {
 
   mensajeGrupo(origen, id, texto, adjunto = null) {
     const grupo = this._grupoDe(origen, id);
-    this._difundirGrupo(grupo, new MensajeDTO({ tipo: "grupo", origen, grupo: id, texto, adjunto }), origen);
+    const destinatarios = grupo.miembros
+      .filter((miembro) => clave(miembro) !== clave(origen) &&
+        this.conectados.has(clave(miembro)) && !this._hayBloqueo(origen, miembro));
+    const dto = this._registrarRecibo(
+      new MensajeDTO({ tipo: "grupo", origen, grupo: id, texto, adjunto }),
+      `g:${id}`,
+      destinatarios,
+    );
+    this._difundirGrupo(grupo, dto, origen);
   }
 
   salirGrupo(nombre, id) {
     const grupo = this._grupoDe(nombre, id);
+    this._quitarLectorDeRecibos(nombre, `g:${id}`);
     this.archivos.revocarParticipante(nombre, `g:${id}`);
     grupo.miembros = grupo.miembros.filter((m) => clave(m) !== clave(nombre));
     if (grupo.miembros.length === 0) this.grupos.delete(id);
@@ -165,6 +186,84 @@ class ChatHub {
 
   enviarGruposA(nombre) {
     this._enviarGrupos([nombre]);
+  }
+
+  marcarLeidos(nombre, mensajeIds) {
+    if (!Array.isArray(mensajeIds) || mensajeIds.length > 200 ||
+        mensajeIds.some((id) => typeof id !== "string" || !id || id.length > 100)) {
+      throw new ValidacionError("La lista de mensajes leídos no es válida (máximo 200)");
+    }
+
+    const lector = clave(nombre);
+    const unicos = [...new Set(mensajeIds)];
+    for (const mensajeId of unicos) {
+      const recibo = this.recibos.get(mensajeId);
+      if (recibo && !recibo.esperados.has(lector)) {
+        throw new ValidacionError("No puedes marcar este mensaje como leído");
+      }
+    }
+
+    for (const mensajeId of unicos) {
+      const recibo = this.recibos.get(mensajeId);
+      if (!recibo || recibo.leidos.has(lector)) continue;
+      recibo.leidos.add(lector);
+      this._actualizarEstadoLectura(recibo);
+    }
+  }
+
+  enviarEstadosLecturaA(nombre) {
+    const emisor = this.conectados.get(clave(nombre));
+    if (!emisor) return;
+    for (const recibo of this.recibos.values()) {
+      if (clave(recibo.origen) !== clave(nombre)) continue;
+      this._enviar(emisor.canal, new MensajeDTO({
+        tipo: "estado_lectura",
+        mensajeId: recibo.mensajeId,
+        estadoLectura: recibo.estadoLectura,
+      }));
+    }
+  }
+
+  _registrarRecibo(dto, conversacion, destinatarios) {
+    const mensajeId = crypto.randomUUID();
+    dto.mensajeId = mensajeId;
+    dto.estadoLectura = "pendiente";
+    const recibo = {
+      mensajeId,
+      origen: dto.origen,
+      conversacion,
+      esperados: new Set(destinatarios.map(clave)),
+      leidos: new Set(),
+      estadoLectura: "pendiente",
+    };
+    this.recibos.set(mensajeId, recibo);
+    if (!this.recibosPorConversacion.has(conversacion)) this.recibosPorConversacion.set(conversacion, []);
+    const ids = this.recibosPorConversacion.get(conversacion);
+    ids.push(mensajeId);
+    while (ids.length > 200) this.recibos.delete(ids.shift());
+    return dto;
+  }
+
+  _quitarLectorDeRecibos(nombre, conversacion = null) {
+    const lector = clave(nombre);
+    for (const recibo of this.recibos.values()) {
+      if (conversacion && recibo.conversacion !== conversacion) continue;
+      if (!recibo.esperados.delete(lector)) continue;
+      this._actualizarEstadoLectura(recibo);
+    }
+  }
+
+  _actualizarEstadoLectura(recibo) {
+    if (recibo.estadoLectura === "leido" || recibo.esperados.size === 0) return;
+    if (![...recibo.esperados].every((lector) => recibo.leidos.has(lector))) return;
+    recibo.estadoLectura = "leido";
+    const emisor = this.conectados.get(clave(recibo.origen));
+    if (!emisor) return;
+    this._enviar(emisor.canal, new MensajeDTO({
+      tipo: "estado_lectura",
+      mensajeId: recibo.mensajeId,
+      estadoLectura: recibo.estadoLectura,
+    }));
   }
 
   // ---- bloqueos ----

@@ -46,6 +46,7 @@ class SesionChat {
     this.hub.enviarBloqueadosA(nombre);
   }
 
+    this.hub.enviarEstadosLecturaA(nombre);
   // un avatar mal formado no debe impedir entrar: simplemente se ignora
   _avatarDeLogin(avatar) {
     try { return validarAvatar(avatar); } catch { return null; }
@@ -66,6 +67,12 @@ class SesionChat {
         return this.hub.escribiendo(this.nombre, datos); // no se registra: serian demasiados eventos
       case "adios":
         this.hub.despedir(this.nombre);
+      case "marcar_leidos":
+        if (!Array.isArray(datos.mensajes) || datos.mensajes.length > 200 ||
+            datos.mensajes.some((id) => typeof id !== "string" || !id || id.length > 100)) {
+          throw new ValidacionError("La lista de mensajes leídos no es válida (máximo 200)");
+        }
+        return this.hub.marcarLeidos(this.nombre, datos.mensajes);
         return this._log("Despedida", "se despidió del chat");
       case "bloquear":
         return this._log("Bloqueo", `bloqueó a ${this.hub.bloquear(this.nombre, datos.usuario)}`);
