@@ -26,9 +26,33 @@ class FtpService {
     return this._usar((cliente) => cliente.uploadFrom(Readable.from([buffer]), destino));
   }
 
-  descargar(ruta, salida) {
+  descargar(ruta, salida, inicio = 0) {
     const origen = this._limpiarRuta(ruta);
-    return this._usar((cliente) => cliente.downloadTo(salida, origen));
+    return this._usar((cliente) => cliente.downloadTo(salida, origen, inicio));
+  }
+
+  tamano(ruta) {
+    const origen = this._limpiarRuta(ruta);
+    return this._usar((cliente) => cliente.size(origen));
+  }
+
+  leerBuffer(ruta, maximo = 64 * 1024) {
+    const { Writable } = require("stream");
+    const origen = this._limpiarRuta(ruta);
+    return this._usar(async (cliente) => {
+      const partes = [];
+      let total = 0;
+      const salida = new Writable({
+        write(chunk, encoding, callback) {
+          total += chunk.length;
+          if (total > maximo) return callback(new Error("El archivo de metadatos supera el tamaño permitido"));
+          partes.push(Buffer.from(chunk));
+          callback();
+        },
+      });
+      await cliente.downloadTo(salida, origen);
+      return Buffer.concat(partes);
+    });
   }
 
   // para previsualizar: revisa el tamaño antes (alListo prepara las cabeceras) y despues manda el contenido

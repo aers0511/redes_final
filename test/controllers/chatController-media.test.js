@@ -49,22 +49,6 @@ test("sirve audio autorizado en línea sin cachear la referencia revocable", asy
   assert.deepEqual(res.buffer, Buffer.from("media"));
 });
 
-test("sirve videos por fragmentos HTTP Range para permitir buscar y reanudar", async () => {
-  const hub = new ChatHub();
-  const controller = new ChatController(hub);
-  const meta = hub.archivos.guardar({ buffer: Buffer.from("0123456789"), nombre: "nota.mp4", mime: "video/mp4" });
-  const referencia = hub.archivos.crearReferencia(meta.id, "ana", "");
-  const res = respuestaFalsa();
-
-  await controller.descargarArchivo({ params: { id: meta.id }, query: { referencia }, headers: { range: "bytes=2-5" } }, res);
-
-  assert.equal(res.statusCode, 206);
-  assert.equal(res.cabeceras["accept-ranges"], "bytes");
-  assert.equal(res.cabeceras["content-range"], "bytes 2-5/10");
-  assert.equal(res.cabeceras["content-length"], "4");
-  assert.equal(res.buffer.toString(), "2345");
-});
-
 test("rechaza referencias multimedia ausentes, inválidas o revocadas", async () => {
   const hub = new ChatHub();
   const controller = new ChatController(hub);

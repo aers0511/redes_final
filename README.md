@@ -62,8 +62,14 @@ sudo adduser drive
 sudo systemctl restart vsftpd
 ```
 
-Después pon `FTP_USUARIO` y `FTP_PASSWORD` en el `.env`. Como Node y vsftpd están en la
-misma máquina no hace falta abrir el puerto 21 al internet.
+Después pon `FTP_USUARIO` y `FTP_PASSWORD` en el `.env`. En producción, el mismo FTP
+configurado para Drive también almacena los adjuntos del chat: NetSuite crea automáticamente
+`/NetSuite/Chat` y guarda cada archivo junto con un pequeño JSON de metadatos. No se mezclan
+con los archivos que el usuario sube a `/Drive` y no se borran al reiniciar una Function de Vercel.
+
+El usuario FTP debe tener permisos de lectura, escritura y creación de carpetas. No se requieren
+variables nuevas: se reutilizan `FTP_HOST`, `FTP_PORT`, `FTP_USUARIO`, `FTP_PASSWORD` y
+`FTP_SECURE`, además de `SESSION_SECRET` para firmar referencias de reproducción.
 
 ## Probar el chat por TCP y UDP
 

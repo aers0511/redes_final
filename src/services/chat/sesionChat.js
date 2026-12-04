@@ -85,7 +85,22 @@ class SesionChat {
         return this.hub.llamada(this.nombre, datos);
     }
 
-    let adjunto = datos.adjunto ? this.hub.archivos.meta(datos.adjunto.id ?? datos.adjunto) : null;
+    let adjunto = null;
+    if (datos.adjunto) {
+      const candidato = datos.adjunto;
+      const id = String(candidato.id ?? (typeof candidato === "string" ? candidato : ""));
+      // Compatibilidad de las pruebas y del modo local anterior: en memoria se
+      // puede completar la metadata; en FTP el cliente debe enviar la metadata devuelta al subir.
+      const base = (!this.hub.archivos.ftp && id) ? this.hub.archivos.meta(id) : candidato;
+      const mime = String(base.mime ?? "").toLowerCase();
+      const nombre = String(base.nombre ?? "archivo").slice(0, 120);
+      const tamano = Number(base.tamano);
+      if (!/^[a-f0-9]{24}$/.test(id) || !nombre || !Number.isSafeInteger(tamano) || tamano < 0 || tamano > 8 * 1024 * 1024 ||
+          !["image/png", "image/jpeg", "image/gif", "image/webp", "audio/webm", "audio/webm;codecs=opus", "audio/mp4", "audio/mp4;codecs=mp4a.40.2", "video/webm", "video/webm;codecs=vp8,opus", "video/mp4", "video/mp4;codecs=avc1.42e01e,mp4a.40.2", "application/octet-stream"].includes(mime)) {
+        throw new ValidacionError("Los datos del archivo adjunto no son válidos");
+      }
+      adjunto = { id, nombre, mime, tamano, ...(candidato.miniatura !== undefined ? { miniatura: candidato.miniatura } : {}), ...(candidato.formaOnda !== undefined ? { formaOnda: candidato.formaOnda } : {}), ...(candidato.duracionMs !== undefined ? { duracionMs: candidato.duracionMs } : {}) };
+    }
     if (datos.adjunto?.miniatura !== undefined) {
       const miniatura = datos.adjunto.miniatura;
       if (!adjunto.mime.startsWith("video/") || typeof miniatura !== "string" ||

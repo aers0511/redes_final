@@ -15,9 +15,9 @@ const MAX_SENAL = 20 * 1024; // tamaño maximo de un SDP / candidato ICE
 const clave = (nombre) => String(nombre ?? "").toLowerCase();
 
 class ChatHub {
-  constructor(logs = new LogService()) {
+  constructor(logs = new LogService(), archivos = new AlmacenArchivos()) {
     this.logs = logs;
-    this.archivos = new AlmacenArchivos();
+    this.archivos = archivos;
     this.conectados = new Map(); // nombre en minusculas -> { nombre, canal }
     this.grupos = new Map();     // id -> { id, nombre, creador, miembros: [nombres] }
     this.saliendo = new Map();   // nombre en minusculas -> temporizador para quitarlo de sus grupos
@@ -461,8 +461,8 @@ class ChatHub {
 
   _adjuntoPara(dto, destinatario) {
     if (!dto.adjunto || !destinatario) return dto;
-    const archivo = this.archivos.meta(dto.adjunto.id ?? dto.adjunto);
-    if (!archivo.mime.startsWith("audio/") && !archivo.mime.startsWith("video/")) return dto;
+    const archivo = dto.adjunto;
+    if (!archivo?.id || (!archivo.mime?.startsWith("audio/") && !archivo.mime?.startsWith("video/"))) return dto;
 
     const conversacion = dto.tipo === "grupo"
       ? `g:${dto.grupo}`
@@ -470,15 +470,16 @@ class ChatHub {
         ? `u:${clave(destinatario) === clave(dto.origen) ? dto.destino : dto.origen}`
         : "";
     const referencia = this.archivos.crearReferencia(archivo.id, destinatario, conversacion);
-    const miniatura = archivo.mime.startsWith("video/") ? dto.adjunto.miniatura : null;
-    const formaOnda = archivo.mime.startsWith("audio/") ? dto.adjunto.formaOnda : null;
+    const { miniatura: miniaturaEntrada, formaOnda: formaOndaEntrada, ...datosBase } = archivo;
+    const miniatura = archivo.mime.startsWith("video/") ? miniaturaEntrada : null;
+    const formaOnda = archivo.mime.startsWith("audio/") ? formaOndaEntrada : null;
     const duracionMs = (archivo.mime.startsWith("audio/") || archivo.mime.startsWith("video/"))
       ? dto.adjunto.duracionMs
       : null;
     return {
       ...dto,
       adjunto: {
-        ...archivo,
+        ...datosBase,
         ...(miniatura ? { miniatura } : {}),
         ...(formaOnda ? { formaOnda } : {}),
         ...(Number.isInteger(duracionMs) ? { duracionMs } : {}),

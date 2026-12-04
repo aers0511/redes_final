@@ -4,6 +4,7 @@ const path = require("path");
 const express = require("express");
 const settings = require("./config/settings");
 const ChatHub = require("./services/chat/chatHub");
+const AlmacenArchivos = require("./services/chat/almacenArchivos");
 const { AuthService } = require("./services/auth/authService");
 const FtpService = require("./services/drive/ftpService");
 const SmtpService = require("./services/correo/smtpService");
@@ -33,9 +34,10 @@ function crearAplicacion({ servirArchivos = false } = {}) {
   }
 
   const logs = new LogService();
-  const hub = new ChatHub(logs);
   const auth = new AuthService(settings.web);
   const ftp = new FtpService(settings.ftp);
+  const almacenChat = new AlmacenArchivos(ftp, settings.web.secreto);
+  const hub = new ChatHub(logs, almacenChat);
   const smtp = new SmtpService(settings.correo);
   const lectores = { imap: new ImapService(settings.correo), pop3: new Pop3Service(settings.correo) };
 
@@ -43,7 +45,7 @@ function crearAplicacion({ servirArchivos = false } = {}) {
     authController: new AuthController(auth),
     correoController: new CorreoController(smtp, lectores, settings.correo),
     driveController: new DriveController(ftp),
-    chatController: new ChatController(hub),
+    chatController: new ChatController(hub, ftp),
     logsController: new LogsController(logs),
     logs,
   });

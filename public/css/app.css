@@ -461,14 +461,14 @@ dialog.ancho { width: min(620px, calc(100% - 32px)); }
 .burbuja.mio .nota-voz-barra.reproducido { opacity: 1; }
 .nota-voz-duracion { color: var(--suave); font-size: 11px; font-variant-numeric: tabular-nums; line-height: 1; }
 .burbuja.mio .nota-voz-duracion { color: inherit; opacity: 0.76; }
-.nota-video { position: relative; width: min(280px, 100%); aspect-ratio: 16 / 9; margin: 6px 0; overflow: hidden; border: 1px solid rgba(127, 127, 127, 0.24); border-radius: 14px; background: #101216; }
-.nota-video-media { display: block; width: 100%; height: 100%; border-radius: inherit; background: #101216; object-fit: contain; }
+.nota-video { position: relative; width: 136px; max-width: 100%; aspect-ratio: 1; margin: 4px 0; overflow: hidden; border: 2px solid var(--acento); border-radius: 50%; background: var(--superficie-2); }
+.nota-video-media { display: block; width: 100%; height: 100%; border-radius: inherit; background: #101216; object-fit: cover; }
 .nota-video-placeholder { position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; background: var(--superficie-2); }
 .nota-video-placeholder[hidden], .nota-video-play[hidden] { display: none; }
-.nota-video-placeholder .nota-video-avatar { width: 64px; height: 64px; border-radius: 50%; font-size: 24px; }
+.nota-video-placeholder .nota-video-avatar { width: 100%; height: 100%; font-size: 44px; }
 .nota-video-play { position: absolute; z-index: 2; top: 50%; left: 50%; width: 48px; height: 48px; transform: translate(-50%, -50%); color: var(--texto); background: rgba(20, 24, 30, 0.72); border: 1px solid rgba(255, 255, 255, 0.55); }
 .nota-video-duracion { position: absolute; z-index: 2; right: 8px; bottom: 8px; padding: 2px 6px; border-radius: 8px; color: #fff; background: rgba(20, 24, 30, 0.78); font-size: 11px; font-variant-numeric: tabular-nums; }
-.nota-video.reproduciendo { width: min(360px, 100%); aspect-ratio: 16 / 9; border-radius: 14px; }
+.nota-video.reproduciendo { width: min(320px, 100%); aspect-ratio: 16 / 10; border-radius: 14px; }
 .nota-video.reproduciendo .nota-video-media { border-radius: 14px; }
 .nota-video.reproduciendo .nota-video-duracion { bottom: 40px; }
 .nota-video.reproduciendo .nota-video-placeholder { display: none; }

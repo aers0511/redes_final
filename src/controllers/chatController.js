@@ -1,10 +1,11 @@
-// chatController.js - datos del chat para la API (quien esta conectado y archivos adjuntos)
+// Controlador de adjuntos del chat. Los binarios y metadatos viven en el FTP compartido con Drive.
 const { ValidacionError } = require("../domain/excepciones");
 const { nombreUtf8 } = require("./base");
 
 class ChatController {
-  constructor(hub) {
+  constructor(hub, ftp = null) {
     this.hub = hub;
+    this.ftp = ftp;
   }
 
   estado = async () => ({ usuarios: this.hub.usuarios() });
@@ -15,46 +16,64 @@ class ChatController {
   };
 
   descargarArchivo = async (req, res) => {
-    const archivo = this.hub.archivos.obtener(req.params.id);
-    if (!archivo) throw new ValidacionError("El archivo ya no está disponible");
+    const archivo = await this.hub.archivos.obtener(req.params.id);
+    if (!archivo) throw new ValidacionError("El archivo adjunto ya no está disponible");
     const multimedia = archivo.mime.startsWith("audio/") || archivo.mime.startsWith("video/");
     if (multimedia && !this.hub.archivos.autorizar(archivo.id, req.query.referencia)) {
       throw new ValidacionError("No tienes permiso para reproducir este archivo");
     }
+
     res.setHeader("Content-Type", archivo.mime);
+    res.setHeader("Content-Security-Policy", "sandbox");
     res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Cache-Control", multimedia ? "no-store" : "private, max-age=3600");
+    res.setHeader("Cache-Control", multimedia ? "private, max-age=300" : "private, max-age=3600");
+    res.setHeader("Accept-Ranges", "bytes");
     if ((archivo.mime.startsWith("image/") || multimedia) && !req.query.descargar) res.setHeader("Content-Disposition", "inline");
     else res.attachment(archivo.nombre);
 
-    // Los reproductores HTML5 solicitan fragmentos mediante HTTP Range para
-    // cargar metadatos, buscar y reanudar la reproducción sin bajar todo el video.
-    if (multimedia) {
-      res.setHeader("Accept-Ranges", "bytes");
-      const rango = req.headers?.range;
-      if (rango) {
-        const coincidencia = /^bytes=(\d*)-(\d*)$/.exec(rango);
-        if (!coincidencia || (!coincidencia[1] && !coincidencia[2])) {
-          res.statusCode = 416;
-          res.setHeader("Content-Range", `bytes */${archivo.tamano}`);
-          return res.end();
-        }
-        const inicio = coincidencia[1] ? Number(coincidencia[1]) : Math.max(0, archivo.tamano - Number(coincidencia[2]));
-        const finSolicitado = coincidencia[2] && coincidencia[1] ? Number(coincidencia[2]) : archivo.tamano - 1;
-        if (!Number.isSafeInteger(inicio) || !Number.isSafeInteger(finSolicitado) || inicio >= archivo.tamano || finSolicitado < inicio) {
-          res.statusCode = 416;
-          res.setHeader("Content-Range", `bytes */${archivo.tamano}`);
-          return res.end();
-        }
-        const fin = Math.min(finSolicitado, archivo.tamano - 1);
-        res.statusCode = 206;
-        res.setHeader("Content-Range", `bytes ${inicio}-${fin}/${archivo.tamano}`);
-        res.setHeader("Content-Length", String(fin - inicio + 1));
-        return res.end(archivo.buffer.subarray(inicio, fin + 1));
-      }
+    if (archivo.buffer) {
+      res.setHeader("Content-Length", archivo.buffer.length);
+      return res.end(archivo.buffer);
     }
-    res.setHeader("Content-Length", String(archivo.tamano));
-    res.end(archivo.buffer);
+    if (!this.ftp || !archivo.ruta) throw new ValidacionError("No se pudo localizar el archivo en el almacenamiento");
+
+    const rango = req.headers?.range;
+    if (rango) {
+      const coincidencia = /^bytes=(\d*)-(\d*)$/.exec(rango);
+      if (!coincidencia || (!coincidencia[1] && !coincidencia[2])) {
+        res.status(416).setHeader("Content-Range", `bytes */${archivo.tamano}`);
+        return res.end();
+      }
+      let inicio = coincidencia[1] ? Number(coincidencia[1]) : Math.max(0, archivo.tamano - Number(coincidencia[2]));
+      let fin = coincidencia[2] && coincidencia[1] ? Number(coincidencia[2]) : archivo.tamano - 1;
+      if (!Number.isSafeInteger(inicio) || !Number.isSafeInteger(fin) || inicio < 0 || fin < inicio || inicio >= archivo.tamano) {
+        res.status(416).setHeader("Content-Range", `bytes */${archivo.tamano}`);
+        return res.end();
+      }
+      fin = Math.min(fin, archivo.tamano - 1);
+      res.status(206);
+      res.setHeader("Content-Range", `bytes ${inicio}-${fin}/${archivo.tamano}`);
+      res.setHeader("Content-Length", fin - inicio + 1);
+      // basic-ftp soporta reiniciar la descarga desde un offset. Se limita el rango
+      // al tamaño solicitado usando un stream intermedio para no enviar bytes extra.
+      const { Writable } = require("stream");
+      let restantes = fin - inicio + 1;
+      const salida = new Writable({
+        write(chunk, encoding, callback) {
+          const parte = chunk.length > restantes ? chunk.subarray(0, restantes) : chunk;
+          restantes -= parte.length;
+          if (parte.length) res.write(parte, callback); else callback();
+          if (restantes <= 0) res.end();
+        },
+        final(callback) { if (!res.writableEnded) res.end(); callback(); },
+        destroy(error, callback) { if (!res.writableEnded) res.destroy(error); callback(error); },
+      });
+      await this.ftp.descargar(archivo.ruta, salida, inicio);
+      return;
+    }
+
+    res.setHeader("Content-Length", archivo.tamano);
+    await this.ftp.descargar(archivo.ruta, res);
   };
 
   revocarReferencia = async (req) => {
