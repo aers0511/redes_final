@@ -99,20 +99,28 @@
 
     <!-- CORREO -->
     <section id="vista-correo" class="vista">
-      <header class="barra">
-        <h2>Bandeja de entrada</h2>
+      <header class="barra barra-correo">
+        <div class="correo-titulo">
+          <h2>Bandeja de entrada</h2>
+          <button id="correo-redactar" class="primario">Redactar</button>
+        </div>
         <input id="correo-filtro" class="filtro" type="search" placeholder="Buscar en la bandeja"
           aria-label="Buscar en la bandeja">
-        <div class="acciones">
+        <div class="acciones correo-toolbar">
           <div class="segmentos" role="group" aria-label="Protocolo de lectura">
             <button class="activo" data-protocolo="imap">IMAP</button>
             <button data-protocolo="pop3">POP3</button>
           </div>
-          <button id="correo-filtros-btn" class="secundario" type="button" aria-expanded="false" aria-controls="correo-filtros">Filtros</button>
-          <button id="correo-contactos" class="secundario" type="button">Contactos</button>
-          <button id="correo-cuenta" class="secundario" type="button">Cuenta</button>
-          <button id="correo-actualizar" class="secundario">Actualizar</button>
-          <button id="correo-redactar" class="primario">Redactar</button>
+          <details class="toolbar-overflow">
+            <summary class="secundario toolbar-overflow-trigger" role="button" aria-expanded="false"
+              aria-controls="correo-otros-panel">Otros</summary>
+            <div id="correo-otros-panel" class="toolbar-overflow-panel">
+              <button id="correo-filtros-btn" class="secundario" type="button" aria-expanded="false" aria-controls="correo-filtros">Filtros</button>
+              <button id="correo-actualizar" class="secundario">Actualizar</button>
+              <button id="correo-contactos" class="secundario" type="button">Contactos</button>
+              <button id="correo-cuenta" class="secundario" type="button">Cuenta</button>
+            </div>
+          </details>
         </div>
       </header>
       <div id="correo-filtros" class="filtros-panel" hidden>

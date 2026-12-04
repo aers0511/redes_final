@@ -117,6 +117,33 @@ input.filtro:focus { background: var(--superficie) !important; border-color: var
 .segmentos { display: inline-flex; background: var(--seleccion); border-radius: 980px; padding: 2px; }
 .segmentos button { background: none; padding: 5px 14px; color: var(--acento); }
 .segmentos button.activo { background: var(--superficie); color: var(--texto); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); }
+.barra-correo { display: grid; grid-template-columns: auto minmax(96px, 1fr) auto; justify-content: initial; }
+.correo-titulo { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.correo-titulo #correo-redactar { min-height: 44px; flex: none; }
+.barra-correo input.filtro { width: 100%; min-width: 0; min-height: 44px; }
+.correo-toolbar { position: relative; z-index: 2; justify-content: flex-end; flex-wrap: nowrap; }
+.correo-toolbar .segmentos button { min-height: 44px; }
+.toolbar-overflow { position: relative; flex: none; }
+.toolbar-overflow-trigger {
+  display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 16px;
+  border-radius: 980px; cursor: pointer; list-style: none;
+}
+.toolbar-overflow-trigger::-webkit-details-marker { display: none; }
+.toolbar-overflow-trigger::marker { content: ""; }
+.toolbar-overflow-trigger:focus-visible { outline: 3px solid var(--seleccion); outline-offset: 1px; }
+.toolbar-overflow-panel {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 20; display: none; flex-direction: column;
+  align-items: stretch; gap: 4px; min-width: 180px; padding: 8px; background: var(--superficie);
+  border: 1px solid var(--linea); border-radius: 14px; box-shadow: var(--sombra-fuerte);
+}
+.toolbar-overflow[open] > .toolbar-overflow-panel { display: flex; }
+.toolbar-overflow-panel button { width: 100%; min-height: 44px; border-radius: 10px; text-align: left; }
+@media (min-width: 761px) and (max-width: 900px) {
+  .barra-correo { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "titulo acciones" "busqueda busqueda"; }
+  .correo-titulo { grid-area: titulo; }
+  .barra-correo input.filtro { grid-area: busqueda; }
+  .correo-toolbar { grid-area: acciones; }
+}
 
 /* avatares (chat y correo) */
 .avatar { --tono: 220; width: 32px; height: 32px; border-radius: 50%; flex: none; display: inline-grid; place-items: center; font-size: 14px; font-weight: 600; color: #fff; background: hsl(var(--tono) 55% 48%); position: relative; }
@@ -247,6 +274,10 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(2px); 
   .barra { padding: 12px 16px; }
   .barra h2 { font-size: 18px; }
   input.filtro { width: 100%; order: 3; }
+  .barra-correo { grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 10px; }
+  .correo-titulo { justify-content: space-between; }
+  .barra-correo input.filtro { order: 0; }
+  .correo-toolbar { justify-content: space-between; }
 
   .dividido { grid-template-columns: 1fr; position: relative; }
   .lista { border-right: 0; }

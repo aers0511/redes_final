@@ -34,6 +34,7 @@ function mostrarApp() {
 }
 
 function cambiarVista(vista) {
+  document.querySelectorAll("details.toolbar-overflow[open]").forEach((menu) => { menu.open = false; });
   document.querySelectorAll(".menu-item").forEach((b) => b.classList.toggle("activo", b.dataset.vista === vista));
   document.querySelectorAll(".vista").forEach((s) => (s.hidden = s.id !== `vista-${vista}`));
   guardar("ns:vista", vista);
@@ -84,9 +85,36 @@ function iniciarMenuMas() {
   });
 }
 
+function iniciarMenusDeAcciones() {
+  const menus = document.querySelectorAll("details.toolbar-overflow");
+  let eraMovil = matchMedia("(max-width: 760px)").matches;
+
+  menus.forEach((menu) => {
+    const resumen = menu.querySelector("summary");
+    menu.addEventListener("toggle", () => { resumen.setAttribute("aria-expanded", String(menu.open)); });
+    menu.addEventListener("click", (evento) => {
+      if (!evento.target.closest(".toolbar-overflow-panel button")) return;
+      menu.open = false;
+      if (!document.querySelector("dialog[open]")) menu.querySelector("summary").focus();
+    });
+  });
+
+  window.addEventListener("resize", () => {
+    const esMovil = matchMedia("(max-width: 760px)").matches;
+    if (eraMovil === esMovil) return;
+    eraMovil = esMovil;
+    menus.forEach((menu) => {
+      const focoEnMenu = menu.contains(document.activeElement);
+      menu.open = false;
+      if (focoEnMenu) menu.querySelector("summary").focus();
+    });
+  });
+}
+
 async function arrancar() {
   iniciarTema();
   iniciarMenuMas();
+  iniciarMenusDeAcciones();
   iniciarPreferencias();
   // la foto de perfil se elige en la pantalla de nombre (y se guarda sola)
   const selectorInicio = montarSelectorAvatar($("#inicio-avatar"), () => $("#nombre-inicio-input").value.trim());
