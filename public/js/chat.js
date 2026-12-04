@@ -10,12 +10,15 @@ import { leer, guardar, borrar } from "./almacen.js";
 import { crearAvatar } from "./avatar.js";
 import { montarSelectorAvatar, perfilGuardado } from "./perfil-ui.js";
 import { abrirPrefs } from "./preferencias.js";
+import { crearGrabacion, convertirFotoWebp, calcularFormaOnda, crearFormaOnda, crearMiniaturaVideo, DURACION_MAXIMA_AUDIO_MS, DURACION_MAXIMA_VIDEO_MS } from "./notas-multimedia.mjs";
 import { aplicarEstadoLectura, mensajesPorLeer } from "./recibos-chat.mjs";
 
 const $ = (s) => document.querySelector(s);
 const CLAVE_GUARDADO = "ns:chat";
 const MAX_HISTORIAL = 200;
 const MAX_REINTENTOS_NOMBRE = 6;
+const MIMES_AUDIO = new Set(["audio/webm", "audio/webm;codecs=opus", "audio/mp4;codecs=mp4a.40.2", "audio/mp4"]);
+const MIMES_VIDEO = new Set(["video/webm", "video/webm;codecs=vp8,opus", "video/mp4;codecs=avc1.42e01e,mp4a.40.2", "video/mp4"]);
 
 let ws = null;
 let nombre = null;      // nombre ya aceptado por el servidor
@@ -35,6 +38,16 @@ const EMOJIS = ["😀", "😂", "🥹", "😍", "😎", "🤔", "😅", "😭", 
 let reingresando = false; // true mientras intentamos volver a entrar tras una caida o recarga
 let reintentos = 0;
 let temporizadorGuardado = null;
+let grabacion = null;
+let grabacionEnCurso = false;
+let cancelarAlIniciar = false;
+let grabacionTipo = "";
+let destinoGrabacion = "";
+let archivoGrabacion = null;
+let urlVistaPrevia = "";
+let miniaturaVideo = "";
+let formaOndaGrabacion = [];
+let duracionGrabacion = 0;
 
 /* ---------- arranque y persistencia ---------- */
 
@@ -48,19 +61,26 @@ export function iniciarChat() {
   $("#chat-form").addEventListener("submit", enviar);
   $("#chat-salir").addEventListener("click", () => salirDelChat());
   $("#chat-borrar").addEventListener("click", borrarHistorial);
+  document.addEventListener("visibilitychange", marcarChatVisible);
   $("#grupo-nuevo").addEventListener("click", abrirDialogoGrupo);
   $("#form-grupo").addEventListener("submit", crearGrupo);
   $("#grupo-salir").addEventListener("click", salirDeGrupo);
-  addEventListener("pagehide", guardarYa);
+  addEventListener("pagehide", () => { guardarYa(); cancelarGrabacionActiva(); });
 
   // escribiendo, adjuntos, camara, emojis
   $("#chat-texto").addEventListener("input", avisarEscribiendo);
-  $("#chat-adjuntar").addEventListener("click", () => $("#chat-archivo").click());
+  $("#chat-adjuntar").addEventListener("click", () => { $("#chat-multimedia").open = false; $("#chat-archivo").click(); });
   $("#chat-archivo").addEventListener("change", (e) => { enviarArchivo(e.target.files[0]); e.target.value = ""; });
-  $("#chat-camara").addEventListener("click", () => abrirCamara(enviarArchivo));
+  $("#chat-camara").addEventListener("click", () => { $("#chat-multimedia").open = false; abrirCamara(enviarArchivo); });
+  $("#chat-nota-voz").addEventListener("click", () => prepararGrabacion("audio"));
+  $("#chat-nota-video").addEventListener("click", () => prepararGrabacion("video"));
+  $("#chat-grabacion-iniciar").addEventListener("click", () => { void iniciarGrabacion(); });
+  $("#chat-grabacion-detener").addEventListener("click", detenerGrabacionActiva);
+  $("#chat-grabacion-enviar").addEventListener("click", () => { void enviarVistaPrevia(); });
+  $("#chat-grabacion-repetir").addEventListener("click", repetirGrabacion);
+  $("#chat-grabacion-cancelar").addEventListener("click", cancelarGrabacionActiva);
   $("#chat-emoji").addEventListener("click", () => { $("#chat-emojis").hidden = !$("#chat-emojis").hidden; });
   $("#chat-emojis").replaceChildren(...EMOJIS.map((e) => el("button", { type: "button", onclick: () => insertarEmoji(e) }, e)));
-  document.addEventListener("visibilitychange", marcarChatVisible);
   // llamadas, bloqueos, sonido, despedida
   $("#llamar-voz").addEventListener("click", () => llamar(destino.slice(2), "voz"));
   $("#llamar-video").addEventListener("click", () => llamar(destino.slice(2), "video"));
@@ -103,6 +123,34 @@ export function olvidarChat() {
   borrar(CLAVE_GUARDADO);
 }
 
+function referenciasDe(entradas) {
+  const referencias = new Map();
+  for (const entrada of entradas ?? []) {
+    const adjunto = entrada.msg?.adjunto;
+    if (!adjunto || (!MIMES_AUDIO.has(adjunto.mime) && !MIMES_VIDEO.has(adjunto.mime)) || !adjunto.referencia) continue;
+    referencias.set(`${adjunto.id}:${adjunto.referencia}`, adjunto);
+  }
+  return [...referencias.values()];
+}
+
+async function revocarReferencias(entradas) {
+  const referencias = referenciasDe(entradas);
+  const resultados = await Promise.allSettled(referencias.map((adjunto) =>
+    api(`/api/chat/archivo/${encodeURIComponent(adjunto.id)}/referencia/${encodeURIComponent(adjunto.referencia)}`, { method: "DELETE" })
+  ));
+  return resultados.filter((resultado) => resultado.status === "rejected").length;
+}
+
+export async function revocarMedios() {
+  return revocarReferencias([...historial.values()].flat());
+}
+
+export function cancelarGrabacionActiva() {
+  if (grabacionEnCurso) cancelarAlIniciar = true;
+  grabacion?.cancelar();
+  limpiarPanelGrabacion();
+}
+
 function guardarYa() {
   clearTimeout(temporizadorGuardado);
   if (!nombre) return;
@@ -128,6 +176,10 @@ function conectar() {
   socket.onmessage = (evento) => recibir(JSON.parse(evento.data));
   socket.onclose = () => {
     if (socket !== ws || !nombre) return;
+    if (grabacion || grabacionEnCurso) {
+      cancelarGrabacionActiva();
+      avisar("Se perdió la conexión. La grabación fue cancelada.", true);
+    }
     cerrarLocal(); // sin chat no hay señalizacion: se corta la llamada
     reconectar();
   };
@@ -232,6 +284,12 @@ function recibir(msg) {
     case "llamada":
       procesarLlamada(msg);
       break;
+    case "estado_lectura":
+      if (aplicarEstadoLectura(historial, msg.mensajeId, msg.estadoLectura, nombre)) {
+        actualizarBurbuja(msg.mensajeId);
+        guardarPronto();
+      }
+      break;
     case "error":
       errorEnLlamada();
       if (reingresando) falloReingreso();
@@ -293,12 +351,6 @@ function enviar(evento) {
 /* ---------- escribiendo, adjuntos, emojis ---------- */
 
 const datosDeDestino = (extra = {}) =>
-    case "estado_lectura":
-      if (aplicarEstadoLectura(historial, msg.mensajeId, msg.estadoLectura, nombre)) {
-        actualizarBurbuja(msg.mensajeId);
-        guardarPronto();
-      }
-      break;
   destino.startsWith("u:") ? { tipo: "privado", destino: destino.slice(2), ...extra }
   : destino.startsWith("g:") ? { tipo: "grupo", grupo: destino.slice(2), ...extra }
   : { tipo: "publico", ...extra };
@@ -338,20 +390,266 @@ function pintarEscribiendo() {
   caja.replaceChildren(el("span", { class: "puntos", "aria-hidden": "true" }, el("i"), el("i"), el("i")), texto);
 }
 
-async function enviarArchivo(archivo) {
-  if (!archivo || privadoBloqueado() || ws?.readyState !== WebSocket.OPEN) return;
-  if (archivo.size > 8 * 1024 * 1024) return avisar("El archivo supera 8 MB", true);
-  avisar(`Subiendo ${archivo.name}…`);
+function prepararGrabacion(tipo) {
+  if (privadoBloqueado() || ws?.readyState !== WebSocket.OPEN) {
+    avisar("Conéctate al chat para grabar una nota.", true);
+    return;
+  }
+  cancelarGrabacionActiva();
+  grabacionTipo = tipo;
+  destinoGrabacion = destino;
+  $("#chat-grabacion").hidden = false;
+  $("#chat-grabacion-preview").hidden = true;
+  $("#chat-grabacion-preview").replaceChildren();
+  $("#chat-grabacion-iniciar").hidden = false;
+  $("#chat-grabacion-detener").hidden = true;
+  $("#chat-grabacion-enviar").hidden = true;
+  $("#chat-grabacion-repetir").hidden = true;
+  $("#chat-grabacion-cancelar").hidden = false;
+  duracionGrabacion = 0;
+  actualizarEstadoGrabacion("Lista para grabar", 0);
+  $("#chat-multimedia").open = false;
+}
+
+async function iniciarGrabacion() {
+  if (!grabacionTipo || archivoGrabacion || grabacion || grabacionEnCurso) return;
+  if (destino !== destinoGrabacion || privadoBloqueado() || ws?.readyState !== WebSocket.OPEN) {
+    avisar("La conversación cambió o no hay conexión; selecciona la nota nuevamente.", true);
+    cancelarGrabacionActiva();
+    return;
+  }
+
+  const id = ++idGrabacion;
+  const destinoInicial = destinoGrabacion;
+  grabacionEnCurso = true;
+  cancelarAlIniciar = false;
+  $("#chat-grabacion-iniciar").hidden = true;
+  $("#chat-grabacion-detener").hidden = true;
+  actualizarEstadoGrabacion("Solicitando permiso", 0);
+
   try {
+    const controlador = await crearGrabacion(grabacionTipo, {
+      onTiempo: (milisegundos) => {
+        if (id === idGrabacion) {
+          duracionGrabacion = milisegundos;
+          actualizarEstadoGrabacion("Grabando", milisegundos);
+        }
+      },
+      onCompleta: (blob, milisegundos) => {
+        if (id !== idGrabacion) return;
+        duracionGrabacion = milisegundos;
+        actualizarEstadoGrabacion("Preparando vista previa", milisegundos);
+        void prepararVistaPrevia(blob, id);
+      },
+      onError: (error) => {
+        if (id !== idGrabacion) return;
+        limpiarPanelGrabacion(id);
+        avisar(error.message, true);
+      },
+    });
+
+    if (id !== idGrabacion) {
+      controlador.cancelar();
+      return;
+    }
+    if (cancelarAlIniciar || destino !== destinoInicial) {
+      controlador.cancelar();
+      limpiarPanelGrabacion(id);
+      return;
+    }
+    if (ws?.readyState !== WebSocket.OPEN) {
+      controlador.cancelar();
+      limpiarPanelGrabacion(id);
+      avisar("Se perdió la conexión. La grabación fue cancelada.", true);
+      return;
+    }
+
+    grabacion = controlador;
+    grabacionEnCurso = false;
+    $("#chat-grabacion-detener").hidden = false;
+    actualizarEstadoGrabacion("Grabando", 0);
+  } catch (error) {
+    if (id !== idGrabacion) return;
+    limpiarPanelGrabacion(id);
+    avisar(error.message, true);
+  }
+}
+
+let idGrabacion = 0;
+
+function actualizarEstadoGrabacion(estado, milisegundos) {
+  if (estado === "Lista para grabar") duracionGrabacion = 0;
+  const segundos = Math.floor(milisegundos / 1000);
+  const tiempo = `${String(Math.floor(segundos / 60)).padStart(2, "0")}:${String(segundos % 60).padStart(2, "0")}`;
+  const limite = grabacionTipo === "audio" ? DURACION_MAXIMA_AUDIO_MS : DURACION_MAXIMA_VIDEO_MS;
+  const nombre = grabacionTipo === "audio" ? "Nota de voz" : "Nota de video";
+  $("#chat-grabacion-tiempo").textContent = `${estado} · ${nombre} · ${tiempo} / ${Math.floor(limite / 1000)} s`;
+}
+
+function prepararVistaPrevia(blob, id) {
+  if (grabacionTipo === "video") {
+    miniaturaVideo = "";
+    void crearMiniaturaVideo(blob).then((miniatura) => {
+      if (id !== idGrabacion || !archivoGrabacion) return;
+      miniaturaVideo = miniatura;
+      const video = $("#chat-grabacion-preview").querySelector(".nota-video-media");
+      if (video) video.poster = miniatura;
+      const placeholder = $("#chat-grabacion-preview").querySelector(".nota-video-placeholder");
+      if (placeholder) placeholder.hidden = true;
+    }).catch((error) => {
+      if (id !== idGrabacion || !archivoGrabacion) return;
+      avisar(`${error.message} El video aún se puede enviar y reproducir.`, true);
+    });
+  } else {
+    formaOndaGrabacion = calcularFormaOnda();
+    void crearFormaOnda(blob).then((formaOnda) => {
+      if (id !== idGrabacion || !archivoGrabacion) return;
+      formaOndaGrabacion = formaOnda;
+      const barras = $("#chat-grabacion-preview").querySelectorAll(".nota-voz-barra");
+      if (barras.length === formaOnda.length) {
+        formaOnda.forEach((altura, indice) => barras[indice].style.setProperty("--altura", `${altura}%`));
+      }
+    });
+  }
+  if (id !== idGrabacion) return;
+  const extension = blob.type.includes("webm") ? "webm" : "mp4";
+  const prefijo = grabacionTipo === "audio" ? "nota-de-voz" : "nota-de-video";
+  archivoGrabacion = new File([blob], `${prefijo}-${Date.now()}.${extension}`, { type: blob.type });
+  urlVistaPrevia = URL.createObjectURL(blob);
+  grabacion = null;
+  grabacionEnCurso = false;
+  mostrarVistaPrevia(blob, id);
+}
+
+function mostrarVistaPrevia(blob, id) {
+  if (id !== idGrabacion || destino !== destinoGrabacion) {
+    cancelarGrabacionActiva();
+    return;
+  }
+  const adjunto = { nombre: grabacionTipo === "audio" ? "Nota de voz" : "Nota de video", mime: blob.type, formaOnda: formaOndaGrabacion, miniatura: miniaturaVideo, duracionMs: duracionGrabacion };
+  const reproductor = grabacionTipo === "audio"
+    ? crearReproductorVoz(urlVistaPrevia, adjunto, nombre)
+    : crearReproductorVideo(urlVistaPrevia, adjunto, nombre);
+  $("#chat-grabacion-preview").replaceChildren(reproductor);
+  $("#chat-grabacion-preview").hidden = false;
+  $("#chat-grabacion-iniciar").hidden = true;
+  $("#chat-grabacion-detener").hidden = true;
+  $("#chat-grabacion-enviar").hidden = false;
+  $("#chat-grabacion-repetir").hidden = false;
+  const segundos = Math.floor(duracionGrabacion / 1000);
+  const tiempo = `${String(Math.floor(segundos / 60)).padStart(2, "0")}:${String(segundos % 60).padStart(2, "0")}`;
+  const limite = grabacionTipo === "audio" ? DURACION_MAXIMA_AUDIO_MS : DURACION_MAXIMA_VIDEO_MS;
+  const nombreNota = grabacionTipo === "audio" ? "Nota de voz" : "Nota de video";
+  $("#chat-grabacion-tiempo").textContent = `Vista previa · ${nombreNota} · ${tiempo} / ${Math.floor(limite / 1000)} s`;
+}
+
+function repetirGrabacion() {
+  liberarVistaPrevia();
+  $("#chat-grabacion-preview").replaceChildren();
+  $("#chat-grabacion-preview").hidden = true;
+  archivoGrabacion = null;
+  miniaturaVideo = "";
+  formaOndaGrabacion = [];
+  duracionGrabacion = 0;
+  $("#chat-grabacion-iniciar").hidden = false;
+  $("#chat-grabacion-detener").hidden = true;
+  $("#chat-grabacion-enviar").hidden = true;
+  $("#chat-grabacion-repetir").hidden = true;
+  actualizarEstadoGrabacion("Lista para grabar", 0);
+}
+
+async function enviarVistaPrevia() {
+  if (!archivoGrabacion || destino !== destinoGrabacion) {
+    avisar("La conversación cambió; no se envió la nota.", true);
+    cancelarGrabacionActiva();
+    return;
+  }
+  const boton = $("#chat-grabacion-enviar");
+  boton.disabled = true;
+  $("#chat-grabacion-repetir").disabled = true;
+  $("#chat-grabacion-cancelar").disabled = true;
+  const datosAdjunto = grabacionTipo === "audio"
+    ? { formaOnda: formaOndaGrabacion, duracionMs: duracionGrabacion }
+    : { ...(miniaturaVideo ? { miniatura: miniaturaVideo } : {}), duracionMs: duracionGrabacion };
+  const enviada = await enviarArchivo(archivoGrabacion, destinoGrabacion, datosAdjunto);
+  boton.disabled = false;
+  $("#chat-grabacion-repetir").disabled = false;
+  $("#chat-grabacion-cancelar").disabled = false;
+  if (enviada) cancelarGrabacionActiva();
+}
+
+function liberarVistaPrevia() {
+  if (!urlVistaPrevia) return;
+  URL.revokeObjectURL(urlVistaPrevia);
+  urlVistaPrevia = "";
+}
+
+function limpiarPanelGrabacion(idEsperado) {
+  if (idEsperado !== undefined && idEsperado !== idGrabacion) return;
+  idGrabacion += 1;
+  grabacion = null;
+  grabacionEnCurso = false;
+  cancelarAlIniciar = false;
+  grabacionTipo = "";
+  destinoGrabacion = "";
+  archivoGrabacion = null;
+  miniaturaVideo = "";
+  formaOndaGrabacion = [];
+  duracionGrabacion = 0;
+  $("#chat-grabacion-enviar").disabled = false;
+  $("#chat-grabacion-repetir").disabled = false;
+  $("#chat-grabacion-cancelar").disabled = false;
+  liberarVistaPrevia();
+  $("#chat-grabacion-preview").replaceChildren();
+  $("#chat-grabacion").hidden = true;
+}
+
+function detenerGrabacionActiva() {
+  if (!grabacion) return;
+  $("#chat-grabacion-detener").hidden = true;
+  actualizarEstadoGrabacion("Preparando vista previa", duracionGrabacion);
+  grabacion.detener();
+}
+
+async function enviarArchivo(archivo, destinoEsperado = destino, datosAdjunto = {}) {
+  if (!archivo) return false;
+  if (privadoBloqueado()) {
+    avisar("No se puede enviar mientras esta conversación está desconectada o bloqueada.", true);
+    return false;
+  }
+  if (ws?.readyState !== WebSocket.OPEN) {
+    avisar("No hay conexión con el chat; el archivo no se envió.", true);
+    return false;
+  }
+  if (destino !== destinoEsperado) {
+    avisar("La conversación cambió; no se envió el archivo.", true);
+    return false;
+  }
+  try {
+    if (archivo.type.startsWith("image/")) archivo = await convertirFotoWebp(archivo);
+    if (archivo.size > 8 * 1024 * 1024) {
+      avisar("El archivo supera 8 MB", true);
+      return false;
+    }
+    avisar(`Subiendo ${archivo.name}…`);
     const datos = new FormData();
     datos.append("archivo", archivo);
     const meta = await postFormulario("/api/chat/archivo", datos);
+    if (destino !== destinoEsperado || ws?.readyState !== WebSocket.OPEN) {
+      avisar("No se pudo enviar: la conversación cambió o se perdió la conexión.", true);
+      return false;
+    }
     const campo = $("#chat-texto");
-    ws.send(JSON.stringify(datosDeDestino({ texto: campo.value.trim(), adjunto: { id: meta.id } })));
+    ws.send(JSON.stringify(datosDeDestino({
+      texto: campo.value.trim(),
+      adjunto: { id: meta.id, nombre: meta.nombre, mime: meta.mime, tamano: meta.tamano, ...datosAdjunto },
+    })));
     campo.value = "";
     avisar("Archivo enviado");
+    return true;
   } catch (error) {
     avisar(error.message, true);
+    return false;
   }
 }
 
@@ -419,13 +717,16 @@ function borrarTodo() {
   borrar(CLAVE_GUARDADO);
 }
 
-function salirDelChat(confirmar = true) {
+async function salirDelChat(confirmar = true) {
   if (confirmar && !confirm("¿Salir del chat? Se borrará el historial guardado en este navegador.")) return;
-  colgar();
+  cancelarGrabacionActiva();
   const socket = ws;
-  nombre = null;
   ws = null;
   socket?.close();
+  const referenciasFallidas = await revocarMedios();
+  if (referenciasFallidas) avisar("Algunas notas no pudieron revocarse y podrían seguir disponibles hasta que caduquen.", true);
+  colgar();
+  nombre = null;
   olvidarChat();
   historial.clear();
   sinLeer.clear();
@@ -440,15 +741,20 @@ function salirDelChat(confirmar = true) {
   $("#chat-nombre").focus();
 }
 
-function borrarHistorial() {
-  const entradas = historial.get(destino);
+async function borrarHistorial() {
+  const clave = destino;
+  const entradas = historial.get(clave);
   if (!entradas?.length) return;
   const conversacion = $("#chat-titulo").textContent;
   if (!confirm(`¿Borrar el historial de "${conversacion}" solo en este navegador?`)) return;
-  historial.delete(destino);
-  sinLeer.delete(destino);
-  abrirConversacion(destino, false);
-  avisar("Se borró el historial de este chat.");
+  const referenciasFallidas = await revocarReferencias(entradas);
+  historial.delete(clave);
+  sinLeer.delete(clave);
+  if (destino === clave) abrirConversacion(clave, false);
+  else guardarPronto();
+  avisar(referenciasFallidas
+    ? "Se borró el historial, pero algunas notas no pudieron revocarse y podrían seguir disponibles hasta que caduquen."
+    : "Se borró el historial de este chat.", referenciasFallidas > 0);
 }
 
 /* ---------- grupos ---------- */
@@ -584,13 +890,15 @@ function dibujarCabecera() {
   $("#llamar-voz").hidden = !puedeLlamar;
   $("#llamar-video").hidden = !puedeLlamar;
   const bloqueado = privadoBloqueado();
-  for (const id of ["#chat-texto", "#chat-adjuntar", "#chat-camara", "#chat-emoji", "#chat-form button[type=submit]"]) $(id).disabled = bloqueado;
+  for (const id of ["#chat-texto", "#chat-adjuntar", "#chat-camara", "#chat-nota-voz", "#chat-nota-video", "#chat-emoji", "#chat-form button[type=submit]"]) $(id).disabled = bloqueado;
+  $("#chat-multimedia-trigger").setAttribute("aria-disabled", String(bloqueado));
   if (bloqueado) { $("#chat-texto").placeholder = yoBloquee ? `Bloqueaste a ${privado}` : `${privado} está desconectado`; pintarEscribiendo(); return; }
   pintarEscribiendo();
   $("#chat-texto").placeholder = grupo ? `Mensaje para ${grupo.nombre}` : destino.startsWith("u:") ? `Mensaje privado para ${destino.slice(2)}` : "Mensaje para todos";
 }
 
 function abrirConversacion(clave, enfocar = true) {
+  if (clave !== destino) cancelarGrabacionActiva();
   destino = clave;
   sinLeer.delete(clave);
   dibujarLateral();
@@ -600,6 +908,7 @@ function abrirConversacion(clave, enfocar = true) {
   if (!caja.children.length) caja.append(el("p", { class: "vacio" }, "Aún no hay mensajes. ¡Escribe el primero!"));
   caja.scrollTop = caja.scrollHeight;
   if (enfocar) $("#chat-texto").focus();
+  confirmarMensajesLeidos(clave);
   guardarPronto();
 }
 
@@ -613,6 +922,7 @@ function guardarEntrada(clave, entrada) {
   if (clave === destino) $("#chat-borrar").disabled = false;
   if (clave === destino) agregar(crearNodo(entrada));
   else if (!entrada.sistema) sinLeer.set(clave, (sinLeer.get(clave) ?? 0) + 1);
+  if (clave === destino && entrada.msg) confirmarMensajesLeidos(clave);
   if (clave.startsWith("u:") || clave !== destino) dibujarLateral();
   guardarPronto();
 }
@@ -636,7 +946,7 @@ function crearNodo(entrada) {
     : null;
   const nodo = el("div", { class: `burbuja ${mio ? "mio" : ""} ${msg.tipo === "privado" ? "privado" : ""}`.trim() },
     mostrarQuien ? el("div", { class: "quien", style: `--tono:${tono(msg.origen)}` }, avatar(msg.origen), msg.origen) : null,
-    msg.adjunto ? crearAdjunto(msg.adjunto) : null,
+    msg.adjunto ? crearAdjunto(msg.adjunto, msg.origen) : null,
     msg.texto ? el("div", { class: "texto-msg" }, msg.texto) : null,
     pie
   );
@@ -663,14 +973,133 @@ function actualizarBurbuja(mensajeId) {
   const entrada = (historial.get(destino) ?? []).find((item) =>
     item.msg?.mensajeId === mensajeId && item.msg.origen === nombre
   );
+  if (!entrada) return;
+  const nodo = [...$("#chat-mensajes").children].find((item) => item.dataset.mensajeId === mensajeId);
+  if (nodo) nodo.replaceWith(crearNodo(entrada));
 }
 
-function crearAdjunto(a) {
+function duracionLegible(milisegundos) {
+  const segundos = Math.max(0, Math.floor(milisegundos / 1000));
+  return `${String(Math.floor(segundos / 60)).padStart(2, "0")}:${String(segundos % 60).padStart(2, "0")}`;
+}
+
+function mostrarAdjuntoNoDisponible(nombre) {
+  return el("div", { class: "adjunto-caduco" }, `${nombre} (ya no está disponible)`);
+}
+
+function crearReproductorVoz(src, adjunto, quien) {
+  const audio = el("audio", { src, preload: "metadata", hidden: true, "aria-hidden": "true" });
+  const duracion = el("span", { class: "nota-voz-duracion" }, Number.isInteger(adjunto.duracionMs) ? duracionLegible(adjunto.duracionMs) : "00:00");
+  const formaValida = Array.isArray(adjunto.formaOnda) && adjunto.formaOnda.length === 48 &&
+    adjunto.formaOnda.every((altura) => Number.isInteger(altura) && altura >= 0 && altura <= 100);
+  const forma = formaValida
+    ? adjunto.formaOnda
+    : Array(48).fill(35);
+  const barras = forma.map((altura) => el("i", { class: "nota-voz-barra", style: `--altura:${altura}%` }));
+  const onda = el("div", { class: "nota-voz-onda", "aria-hidden": "true" }, ...barras);
+  const boton = el("button", { type: "button", class: "nota-voz-play", "aria-label": `Reproducir nota de voz de ${quien}` }, "▶");
+  const reproductor = el("div", { class: "nota-voz" },
+    avatar(quien, "nota-voz-avatar"),
+    boton,
+    el("div", { class: "nota-voz-cuerpo" }, onda, duracion),
+    audio);
+
+  const actualizarProgreso = () => {
+    const progreso = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.currentTime / audio.duration : 0;
+    barras.forEach((barra, indice) => barra.classList.toggle("reproducido", indice < progreso * barras.length));
+  };
+  const actualizarBoton = (reproduciendo) => {
+    boton.textContent = reproduciendo ? "Ⅱ" : "▶";
+    boton.setAttribute("aria-label", `${reproduciendo ? "Pausar" : "Reproducir"} nota de voz de ${quien}`);
+  };
+  boton.addEventListener("click", () => {
+    if (audio.paused) {
+      try {
+        const reproduccion = audio.play();
+        if (reproduccion?.catch) reproduccion.catch(() => avisar("No se pudo reproducir la nota de voz.", true));
+      } catch {
+        avisar("No se pudo reproducir la nota de voz.", true);
+      }
+    } else {
+      audio.pause();
+    }
+  });
+  audio.addEventListener("play", () => actualizarBoton(true));
+  audio.addEventListener("pause", () => actualizarBoton(false));
+  audio.addEventListener("ended", () => {
+    actualizarBoton(false);
+    actualizarProgreso();
+  });
+  audio.addEventListener("timeupdate", actualizarProgreso);
+  audio.addEventListener("loadedmetadata", () => {
+    if (!Number.isInteger(adjunto.duracionMs)) duracion.textContent = duracionLegible(audio.duration * 1000);
+  });
+  audio.addEventListener("error", () => reproductor.replaceWith(mostrarAdjuntoNoDisponible(adjunto.nombre)));
+  return reproductor;
+}
+
+function crearReproductorVideo(src, adjunto, quien) {
+  const video = el("video", {
+    class: "nota-video-media",
+    src,
+    poster: adjunto.miniatura || null,
+    playsinline: true,
+    preload: "metadata",
+  });
+  const sinMiniatura = adjunto.miniatura
+    ? null
+    : el("span", { class: "nota-video-placeholder", "aria-hidden": "true" }, avatar(quien, "nota-video-avatar"));
+  const boton = el("button", { type: "button", class: "nota-video-play", "aria-label": `Reproducir nota de video de ${quien}` }, "▶");
+  const tiempo = el("span", { class: "nota-video-duracion" }, duracionLegible(adjunto.duracionMs));
+  const reproductor = el("div", { class: "nota-video" }, video, sinMiniatura, boton, tiempo);
+
+  boton.addEventListener("click", () => {
+    video.controls = true;
+    boton.hidden = true;
+    if (sinMiniatura) sinMiniatura.hidden = true;
+    try {
+      const reproduccion = video.play();
+      if (reproduccion?.catch) reproduccion.catch(() => {
+        video.controls = false;
+        reproductor.classList.remove("reproduciendo");
+        boton.hidden = false;
+        if (sinMiniatura) sinMiniatura.hidden = false;
+        avisar("No se pudo reproducir la nota de video.", true);
+      });
+    } catch {
+      video.controls = false;
+      reproductor.classList.remove("reproduciendo");
+      boton.hidden = false;
+      if (sinMiniatura) sinMiniatura.hidden = false;
+      avisar("No se pudo reproducir la nota de video.", true);
+    }
+  });
+  video.addEventListener("play", () => reproductor.classList.add("reproduciendo"));
+  video.addEventListener("ended", () => { boton.hidden = false; });
+  video.addEventListener("error", () => reproductor.replaceWith(mostrarAdjuntoNoDisponible(adjunto.nombre)));
+  return reproductor;
+}
+
+function crearAdjunto(a, quien) {
   const url = `/api/chat/archivo/${a.id}`;
-  if (a.mime?.startsWith("image/")) {
+  const mime = typeof a.mime === "string" ? a.mime.toLowerCase() : "";
+  if (mime.startsWith("image/")) {
     const img = el("img", { class: "adjunto-img", src: url, alt: a.nombre, loading: "lazy" });
     img.addEventListener("error", () => img.replaceWith(el("div", { class: "adjunto-caduco" }, `${a.nombre} (ya no está disponible)`)));
     return el("a", { href: url, target: "_blank", rel: "noopener" }, img);
+  }
+  const esAudio = MIMES_AUDIO.has(mime);
+  const esVideo = MIMES_VIDEO.has(mime);
+  if (esAudio || esVideo) {
+    if (!a.referencia) return el("div", { class: "adjunto-caduco" }, `${a.nombre} (ya no está disponible)`);
+    const src = `${url}?referencia=${encodeURIComponent(a.referencia)}`;
+    if (esAudio && Number.isInteger(a.duracionMs)) return crearReproductorVoz(src, a, quien);
+    if (esVideo && Number.isInteger(a.duracionMs)) return crearReproductorVideo(src, a, quien);
+    const reproductor = esAudio
+      ? el("audio", { class: "adjunto-media", src, controls: true, preload: "metadata" })
+      : el("video", { class: "adjunto-media adjunto-video", src, poster: a.miniatura || null, controls: true, playsinline: true, preload: "metadata" });
+    reproductor.addEventListener("error", () => reproductor.replaceWith(el("div", { class: "adjunto-caduco" }, `${a.nombre} (ya no está disponible)`)));
+    return reproductor;
   }
   return el("a", { class: "adjunto-archivo", href: `${url}?descargar=1`, download: a.nombre },
     el("span", { class: "adjunto-icono", "aria-hidden": "true" }, "📄"),
@@ -717,5 +1146,3 @@ function sonar() {
     osc.stop(t + 0.26);
   } catch { /* sin audio disponible, no pasa nada */ }
 }
-  confirmarMensajesLeidos(clave);
-  if (clave === destino && entrada.msg) confirmarMensajesLeidos(clave);

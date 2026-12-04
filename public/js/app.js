@@ -2,7 +2,7 @@
 import { api, post } from "./api.js";
 import { iniciarCorreo, mostrarCorreo } from "./correo.js";
 import { iniciarDrive, mostrarDrive } from "./drive.js";
-import { iniciarChat, reanudarChat, olvidarChat, marcarChatVisible } from "./chat.js";
+import { iniciarChat, reanudarChat, olvidarChat, revocarMedios, cancelarGrabacionActiva, marcarChatVisible } from "./chat.js";
 import { iniciarLogs, mostrarLogs } from "./logs.js";
 import { iniciarTema } from "./tema.js";
 import { iniciarPreferencias } from "./preferencias.js";
@@ -34,6 +34,7 @@ function mostrarApp() {
 }
 
 function cambiarVista(vista) {
+  if (vista !== "chat") cancelarGrabacionActiva();
   document.querySelectorAll("details.toolbar-overflow[open]").forEach((menu) => { menu.open = false; });
   document.querySelectorAll(".menu-item").forEach((b) => b.classList.toggle("activo", b.dataset.vista === vista));
   document.querySelectorAll(".vista").forEach((s) => (s.hidden = s.id !== `vista-${vista}`));
@@ -54,6 +55,8 @@ async function iniciarSesion(evento) {
 }
 
 async function cerrarSesion() {
+  const referenciasFallidas = await revocarMedios();
+  if (referenciasFallidas) alert("Algunas notas no pudieron revocarse y podrían seguir disponibles hasta que caduquen.");
   await post("/api/logout", {}).catch(() => {});
   olvidarChat();
   location.reload(); // recargar corta tambien el WebSocket del chat
@@ -81,7 +84,32 @@ function iniciarMenuMas() {
     ajustarMenu();
   });
   menu.addEventListener("click", (evento) => {
-    if (evento.target.closest(".menu-mas-panel button")) menu.open = false;
+    const boton = evento.target.closest(".menu-mas-panel button");
+    if (movil.matches && boton && !boton.matches("[data-tema-boton]")) menu.open = false;
+  });
+}
+
+function iniciarMenuColapsable() {
+  const app = $("#app");
+  const boton = $("#menu-colapsar");
+  const escritorio = matchMedia("(min-width: 761px)");
+
+  const establecerColapsado = (colapsado) => {
+    const activo = escritorio.matches && colapsado;
+    app.classList.toggle("menu-compacto", activo);
+    const etiqueta = activo ? "Expandir menú" : "Contraer menú";
+    boton.setAttribute("aria-expanded", String(!activo));
+    boton.setAttribute("aria-label", etiqueta);
+    boton.title = etiqueta;
+  };
+
+  boton.addEventListener("click", () => {
+    establecerColapsado(!app.classList.contains("menu-compacto"));
+  });
+  escritorio.addEventListener("change", (evento) => {
+    if (!evento.matches && app.classList.contains("menu-compacto")) {
+      establecerColapsado(false);
+    }
   });
 }
 
@@ -114,6 +142,7 @@ function iniciarMenusDeAcciones() {
 async function arrancar() {
   iniciarTema();
   iniciarMenuMas();
+  iniciarMenuColapsable();
   iniciarMenusDeAcciones();
   iniciarPreferencias();
   // la foto de perfil se elige en la pantalla de nombre (y se guarda sola)

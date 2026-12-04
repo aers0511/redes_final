@@ -6,8 +6,8 @@ const TTL_MS = 2 * 60 * 60 * 1000;      // 2 horas
 const MAX_TOTAL = 200 * 1024 * 1024;     // 200 MB entre todos
 const MIME_PERMITIDOS = new Set([
   "image/png", "image/jpeg", "image/gif", "image/webp",
-  "audio/webm;codecs=opus", "audio/mp4;codecs=mp4a.40.2", "audio/mp4",
-  "video/webm;codecs=vp8,opus", "video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4",
+  "audio/webm", "audio/webm;codecs=opus", "audio/mp4;codecs=mp4a.40.2", "audio/mp4",
+  "video/webm", "video/webm;codecs=vp8,opus", "video/mp4;codecs=avc1.42e01e,mp4a.40.2", "video/mp4",
 ]);
 const MIME_MEDIA = new Set([...MIME_PERMITIDOS].filter((mime) => mime.startsWith("audio/") || mime.startsWith("video/")));
 const participanteClave = (participante) => String(participante ?? "").toLowerCase();
@@ -25,10 +25,11 @@ class AlmacenArchivos {
     if (this.total + buffer.length > MAX_TOTAL) {
       throw new ValidacionError("El almacenamiento temporal del chat alcanzó su límite");
     }
+    const mimeNormalizado = String(mime ?? "").toLowerCase();
     const archivo = {
       id: crypto.randomBytes(12).toString("hex"),
       nombre: String(nombre || "archivo").slice(0, 120),
-      mime: MIME_PERMITIDOS.has(mime) ? mime : "application/octet-stream",
+      mime: MIME_PERMITIDOS.has(mimeNormalizado) ? mimeNormalizado : "application/octet-stream",
       tamano: buffer.length,
       buffer,
       expira: Date.now() + TTL_MS,

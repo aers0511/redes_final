@@ -7,6 +7,9 @@ const { validarAvatar } = require("../../domain/perfil");
 const { ValidacionError } = require("../../domain/excepciones");
 
 const MAX_TEXTO = 500;
+const MAX_MINIATURA_CHARS = 17 * 1024;
+const NUMERO_BARRAS_ONDA = 48;
+const MINIATURA_WEBP = /^data:image\/webp;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=|[A-Za-z0-9+/]{4})$/;
 
 class SesionChat {
   constructor(hub, canal) {
@@ -44,9 +47,9 @@ class SesionChat {
     this.canal.enviar(MensajeDTO.bienvenida(nombre, reanudada));
     this.hub.enviarGruposA(nombre); // grupos a los que ya pertenecia (si se reconecta)
     this.hub.enviarBloqueadosA(nombre);
+    this.hub.enviarEstadosLecturaA(nombre);
   }
 
-    this.hub.enviarEstadosLecturaA(nombre);
   // un avatar mal formado no debe impedir entrar: simplemente se ignora
   _avatarDeLogin(avatar) {
     try { return validarAvatar(avatar); } catch { return null; }
@@ -65,14 +68,14 @@ class SesionChat {
         return this._log("Salió de un grupo");
       case "escribiendo":
         return this.hub.escribiendo(this.nombre, datos); // no se registra: serian demasiados eventos
-      case "adios":
-        this.hub.despedir(this.nombre);
       case "marcar_leidos":
         if (!Array.isArray(datos.mensajes) || datos.mensajes.length > 200 ||
             datos.mensajes.some((id) => typeof id !== "string" || !id || id.length > 100)) {
           throw new ValidacionError("La lista de mensajes leídos no es válida (máximo 200)");
         }
         return this.hub.marcarLeidos(this.nombre, datos.mensajes);
+      case "adios":
+        this.hub.despedir(this.nombre);
         return this._log("Despedida", "se despidió del chat");
       case "bloquear":
         return this._log("Bloqueo", `bloqueó a ${this.hub.bloquear(this.nombre, datos.usuario)}`);
@@ -82,7 +85,32 @@ class SesionChat {
         return this.hub.llamada(this.nombre, datos);
     }
 
-    const adjunto = datos.adjunto ? this.hub.archivos.meta(datos.adjunto.id ?? datos.adjunto) : null;
+    let adjunto = datos.adjunto ? this.hub.archivos.meta(datos.adjunto.id ?? datos.adjunto) : null;
+    if (datos.adjunto?.miniatura !== undefined) {
+      const miniatura = datos.adjunto.miniatura;
+      if (!adjunto.mime.startsWith("video/") || typeof miniatura !== "string" ||
+          miniatura.length > MAX_MINIATURA_CHARS || !MINIATURA_WEBP.test(miniatura)) {
+        throw new ValidacionError("La miniatura del video no es válida");
+      }
+      adjunto = { ...adjunto, miniatura };
+    }
+    if (datos.adjunto?.formaOnda !== undefined) {
+      const formaOnda = datos.adjunto.formaOnda;
+      if (!adjunto.mime.startsWith("audio/") || !Array.isArray(formaOnda) ||
+          formaOnda.length !== NUMERO_BARRAS_ONDA ||
+          formaOnda.some((altura) => !Number.isInteger(altura) || altura < 0 || altura > 100)) {
+        throw new ValidacionError("La forma de onda de la nota de voz no es válida");
+      }
+      adjunto = { ...adjunto, formaOnda };
+    }
+    if (datos.adjunto?.duracionMs !== undefined) {
+      const duracionMs = datos.adjunto.duracionMs;
+      const maximo = adjunto.mime.startsWith("audio/") ? 300_000 : adjunto.mime.startsWith("video/") ? 30_000 : 0;
+      if (!maximo || !Number.isInteger(duracionMs) || duracionMs < 1 || duracionMs > maximo) {
+        throw new ValidacionError("La duración del adjunto no es válida");
+      }
+      adjunto = { ...adjunto, duracionMs };
+    }
     const texto = String(datos.texto ?? "").trim();
     if (!texto && !adjunto) return;
     if (texto.length > MAX_TEXTO) throw new ValidacionError(`Máximo ${MAX_TEXTO} caracteres`);

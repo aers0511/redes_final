@@ -470,7 +470,21 @@ class ChatHub {
         ? `u:${clave(destinatario) === clave(dto.origen) ? dto.destino : dto.origen}`
         : "";
     const referencia = this.archivos.crearReferencia(archivo.id, destinatario, conversacion);
-    return { ...dto, adjunto: { ...archivo, referencia } };
+    const miniatura = archivo.mime.startsWith("video/") ? dto.adjunto.miniatura : null;
+    const formaOnda = archivo.mime.startsWith("audio/") ? dto.adjunto.formaOnda : null;
+    const duracionMs = (archivo.mime.startsWith("audio/") || archivo.mime.startsWith("video/"))
+      ? dto.adjunto.duracionMs
+      : null;
+    return {
+      ...dto,
+      adjunto: {
+        ...archivo,
+        ...(miniatura ? { miniatura } : {}),
+        ...(formaOnda ? { formaOnda } : {}),
+        ...(Number.isInteger(duracionMs) ? { duracionMs } : {}),
+        referencia,
+      },
+    };
   }
 
   // si un canal esta roto no debe tumbar a los demas

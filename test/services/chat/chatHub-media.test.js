@@ -38,6 +38,48 @@ test("entrega al chat público una referencia única a cada participante conecta
   assert.ok(referencias.every((ref) => hub.archivos.autorizar(meta.id, ref)));
 });
 
+test("distribuye la miniatura del video a los participantes junto con su referencia", () => {
+  const hub = new ChatHub();
+  const ana = entrar(hub, "ana");
+  const bob = entrar(hub, "bob");
+  const meta = hub.archivos.guardar({
+    buffer: Buffer.from("video"),
+    nombre: "nota.webm",
+    mime: "video/webm;codecs=vp8,opus",
+  });
+  const miniatura = "data:image/webp;base64,dGh1bWJuYWls";
+
+  hub.publico("ana", "", { ...meta, miniatura, duracionMs: 2_500, formaOnda: Array(48).fill(20) });
+
+  for (const cliente of [ana, bob]) {
+    const adjunto = ultimoMensaje(cliente, "publico").adjunto;
+    assert.equal(adjunto.miniatura, miniatura);
+    assert.equal(adjunto.duracionMs, 2_500);
+    assert.equal(adjunto.formaOnda, undefined);
+    assert.ok(hub.archivos.autorizar(meta.id, adjunto.referencia));
+  }
+});
+
+test("distribuye forma de onda y duración de audio junto con referencias individuales", () => {
+  const hub = new ChatHub();
+  const ana = entrar(hub, "ana");
+  const bob = entrar(hub, "bob");
+  const meta = nota(hub);
+  const formaOnda = Array.from({ length: 48 }, (_, indice) => indice * 2);
+
+  hub.publico("ana", "", { ...meta, formaOnda, duracionMs: 1_250, miniatura: "no es de audio" });
+
+  const audioAna = ultimoMensaje(ana, "publico").adjunto;
+  const audioBob = ultimoMensaje(bob, "publico").adjunto;
+  assert.deepEqual(audioAna.formaOnda, formaOnda);
+  assert.deepEqual(audioBob.formaOnda, formaOnda);
+  assert.equal(audioAna.duracionMs, 1_250);
+  assert.equal(audioBob.duracionMs, 1_250);
+  assert.equal(audioAna.miniatura, undefined);
+  assert.equal(audioBob.miniatura, undefined);
+  assert.notEqual(audioAna.referencia, audioBob.referencia);
+});
+
 test("entrega un adjunto privado solo al emisor y al destinatario con referencias distintas", () => {
   const hub = new ChatHub();
   const ana = entrar(hub, "ana");
