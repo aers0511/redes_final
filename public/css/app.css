@@ -44,7 +44,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
-body { font: 15px/1.45 var(--fuente); color: var(--texto); background: var(--fondo); -webkit-font-smoothing: antialiased; transition: background 0.25s, color 0.25s; }
+body { font: var(--tam-texto, 15px)/1.45 var(--fuente); color: var(--texto); background: var(--fondo); -webkit-font-smoothing: antialiased; transition: background 0.25s, color 0.25s; }
 h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
 h1 { font-size: 34px; }
 h2 { font-size: 20px; }
@@ -142,7 +142,7 @@ input.filtro:focus { background: var(--superficie) !important; border-color: var
 .ruta button:last-child { color: var(--texto); font-weight: 600; }
 .ruta span { color: var(--suave); }
 .filas { flex: 1; overflow-y: auto; background: var(--superficie); }
-.fila { display: grid; grid-template-columns: 44px 1fr 90px 120px auto; gap: 12px; align-items: center; padding: 10px 24px; border-bottom: 1px solid var(--linea); transition: background 0.12s; }
+.fila { display: grid; grid-template-columns: var(--mini, 44px) 1fr 90px 120px auto; gap: 12px; align-items: center; padding: 10px 24px; border-bottom: 1px solid var(--linea); transition: background 0.12s; }
 .fila:hover { background: var(--seleccion); }
 .fila .nombre { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .fila .nombre span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -236,7 +236,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(2px); 
   .dividido.leyendo .lector { transform: none; }
   .lector .volver { display: block; }
 
-  .fila { grid-template-columns: 44px 1fr auto; padding: 10px 16px; }
+  .fila { grid-template-columns: var(--mini, 44px) 1fr auto; padding: 10px 16px; }
   .fila .dato { display: none; }
 
   .chat-sala { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
@@ -396,7 +396,7 @@ dialog.ancho { width: min(620px, calc(100% - 32px)); }
 .cuenta-fila { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--linea); border-radius: 12px; }
 
 /* ===================== drive: miniaturas y vista previa ===================== */
-.miniatura { width: 44px; height: 44px; border-radius: 10px; overflow: hidden; background: var(--superficie-2); display: grid; place-items: center; position: relative; flex: none; }
+.miniatura { width: var(--mini, 44px); height: var(--mini, 44px); border-radius: 10px; overflow: hidden; background: var(--superficie-2); display: grid; place-items: center; position: relative; flex: none; }
 .miniatura.clic { cursor: zoom-in; }
 .miniatura img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .miniatura.carpeta { background: var(--seleccion); }
@@ -405,7 +405,7 @@ dialog.ancho { width: min(620px, calc(100% - 32px)); }
 .miniatura pre { margin: 0; padding: 8px 10px; font: 10px/1.35 ui-monospace, Menlo, Consolas, monospace; color: var(--suave); overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; width: 100%; height: 100%; }
 .miniatura.con-texto .insignia { position: absolute; right: 6px; bottom: 6px; background: var(--superficie); }
 
-.filas.modo-cuadricula { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 14px; padding: 18px 24px; align-content: start; background: var(--fondo); }
+.filas.modo-cuadricula { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--drive-col, 176px), 1fr)); gap: 14px; padding: 18px 24px; align-content: start; background: var(--fondo); }
 .filas.modo-cuadricula .vacio, .filas.modo-cuadricula .cargando { grid-column: 1 / -1; }
 .modo-cuadricula .fila { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 10px; border: 1px solid var(--linea); border-radius: 14px; background: var(--superficie); box-shadow: var(--sombra); }
 .modo-cuadricula .fila:hover { border-color: var(--acento); }
@@ -445,4 +445,71 @@ dialog.vista-previa { width: min(900px, calc(100% - 24px)); }
   .filas.modo-cuadricula { grid-template-columns: repeat(2, 1fr); padding: 12px; gap: 10px; }
   .cuenta-fila { flex-wrap: wrap; }
   .resultado { margin-left: 0; text-align: left; flex-basis: 100%; order: 3; }
+}
+
+/* ===================== foto de perfil (avatares) ===================== */
+.avatar.con-emoji { font-size: 1.3em; background: hsl(var(--tono) 55% 48%); }
+.avatar.con-icono svg { width: 58%; height: 58%; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.avatar.con-foto { background: var(--superficie-2); }
+.avatar.con-foto img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; display: block; }
+.avatar.grande { width: 84px; height: 84px; font-size: 34px; margin: 0 auto; }
+#chat-yo-avatar { cursor: pointer; }
+.burbuja .quien { display: flex; align-items: center; gap: 6px; }
+.burbuja .quien .avatar { width: 18px; height: 18px; font-size: 10px; }
+
+.selector-avatar { display: grid; gap: 10px; justify-items: center; }
+.selector-avatar .segmentos { justify-self: center; }
+.avatar-acciones { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.rejilla-avatar { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 4px; max-height: 168px; overflow-y: auto; padding: 4px; border: 1px solid var(--linea); border-radius: 12px; background: var(--superficie); }
+.opcion-avatar { background: none; padding: 4px; border-radius: 10px; font-size: 22px; line-height: 1; display: grid; place-items: center; min-height: 40px; }
+.opcion-avatar:hover { background: var(--seleccion); }
+.opcion-avatar.elegido { background: var(--seleccion); box-shadow: inset 0 0 0 2px var(--acento); }
+.opcion-avatar .avatar { width: 30px; height: 30px; }
+.fila-colores { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; }
+.color { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 2px solid var(--superficie); box-shadow: 0 0 0 1px var(--linea); }
+.color.elegido { box-shadow: 0 0 0 2px var(--texto); }
+
+/* ===================== personalizar ===================== */
+.menu-ajustes { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border-radius: 8px; padding: 8px 10px; color: var(--suave); }
+.menu-ajustes:hover { background: var(--seleccion); color: var(--texto); }
+.tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; justify-self: start; }
+.tabs button { white-space: nowrap; }
+.prefs-cuerpo { display: grid; gap: 16px; min-height: 220px; max-height: 56vh; overflow-y: auto; padding-right: 4px; align-content: start; }
+.campo-pref { display: grid; gap: 6px; }
+.etiqueta-pref { font-size: 13px; color: var(--suave); }
+.campo-pref .segmentos { justify-self: start; flex-wrap: wrap; border-radius: 18px; }
+.campo-pref .fila-colores { justify-content: flex-start; margin: 0; }
+.check.campo-pref { display: flex; }
+
+:root[data-densidad="compacta"] .lista li { padding-top: 7px; padding-bottom: 7px; }
+:root[data-densidad="compacta"] .fila { padding-top: 5px; padding-bottom: 5px; }
+:root[data-densidad="compacta"] .mensajes { gap: 3px; }
+:root[data-densidad="compacta"] .tabla td { padding-top: 3px; padding-bottom: 3px; }
+:root[data-animaciones="reducidas"] * { transition: none !important; animation: none !important; }
+:root[data-correo-avatares="no"] .lista li .avatar { display: none; }
+:root[data-correo-ancho="completo"] .lector pre { max-width: none; }
+.lector { font-family: var(--fuente-lector, inherit); }
+:root[data-drive-datos="no"] .fila .dato { display: none; }
+.burbuja.mio { background: var(--burbuja-mia, var(--acento)); color: var(--burbuja-mia-texto, var(--acento-texto)); }
+.burbuja .texto-msg { font-size: var(--tam-chat, 15px); }
+:root[data-chat-hora="no"] .burbuja .hora { display: none; }
+:root[data-chat-avatares="no"] .burbuja .quien .avatar { display: none; }
+:root[data-chat-fondo="puntos"] .mensajes { background-image: radial-gradient(var(--linea) 1.2px, transparent 1.2px); background-size: 18px 18px; }
+:root[data-chat-fondo="cuadricula"] .mensajes { background-image: linear-gradient(var(--linea) 1px, transparent 1px), linear-gradient(90deg, var(--linea) 1px, transparent 1px); background-size: 24px 24px; }
+:root[data-chat-fondo="degradado"] .mensajes { background-image: linear-gradient(160deg, var(--seleccion), transparent 65%); }
+:root[data-logs-compacto="si"] .tabla td { padding: 2px 12px; font-size: 12px; }
+
+/* ===================== celular: sin zoom al tocar un campo =====================
+   Safari de iPhone hace zoom a cualquier campo con letra menor a 16px. Con 16px minimo no hay zoom
+   y se conserva el pellizco para acercar (importante para accesibilidad). touch-action quita el
+   zoom por doble toque. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: manipulation; }
+@media (pointer: coarse), (max-width: 760px) {
+  input, select, textarea { font-size: max(16px, 1em) !important; }
+}
+@media (max-width: 760px) {
+  .menu-ajustes { order: 6; width: auto; margin: 0; padding: 4px 8px; align-self: center; }
+  .menu-ajustes span { display: none; }
+  .tabs { width: 100%; }
+  .prefs-cuerpo { max-height: 50vh; }
 }

@@ -26,7 +26,7 @@ class ChatHub {
     logs.resolverUsuario = (ip) => this.usuarioDeIp(ip);
   }
 
-  entrar(nombre, canal) {
+  entrar(nombre, canal, avatar = null) {
     const k = clave(nombre);
     if (this.conectados.has(k)) {
       throw new ValidacionError(`El nombre "${nombre}" ya está en uso`);
@@ -34,9 +34,11 @@ class ChatHub {
     const reanudada = this.saliendo.has(k); // volvio a tiempo (recarga): conserva sus chats
     clearTimeout(this.saliendo.get(k));
     this.saliendo.delete(k);
-    this.conectados.set(k, { nombre, canal });
+    this.conectados.set(k, { nombre, canal, avatar });
     this._difundir(MensajeDTO.sistema(`${nombre} entró al chat`));
     this._difundir(MensajeDTO.usuarios(this.usuarios()));
+    if (avatar) this._difundir(MensajeDTO.perfil(nombre, avatar)); // los demas ven tu foto
+    this._enviar(canal, MensajeDTO.listaPerfiles(this.perfiles())); // y tu ves las de los demas
     return reanudada;
   }
 
@@ -105,6 +107,18 @@ class ChatHub {
 
   despedir(origen) {
     this._difundir(new MensajeDTO({ tipo: "adios", origen }), origen, true);
+  }
+
+  // ---- perfiles (foto de perfil) ----
+  perfiles() {
+    return Object.fromEntries([...this.conectados.values()].filter((c) => c.avatar).map((c) => [c.nombre, c.avatar]));
+  }
+
+  actualizarPerfil(nombre, avatar) {
+    const conectado = this.conectados.get(clave(nombre));
+    if (!conectado) return;
+    conectado.avatar = avatar;
+    this._difundir(MensajeDTO.perfil(conectado.nombre, avatar));
   }
 
   // ---- grupos ----

@@ -7,6 +7,9 @@ import { api, postFormulario } from "./api.js";
 import { iniciarLlamadas, llamar, procesarLlamada, errorEnLlamada, enLlamada, colgar, cerrarLocal } from "./llamadas.js";
 import { iniciarCamara, abrirCamara } from "./camara.js";
 import { leer, guardar, borrar } from "./almacen.js";
+import { crearAvatar } from "./avatar.js";
+import { montarSelectorAvatar, perfilGuardado } from "./perfil-ui.js";
+import { abrirPrefs } from "./preferencias.js";
 
 const $ = (s) => document.querySelector(s);
 const CLAVE_GUARDADO = "ns:chat";
@@ -23,6 +26,7 @@ let usuarios = [];      // conectados ahora
 let grupos = [];        // grupos a los que perteneces
 let reconectando = false;
 let bloqueados = [];    // personas que tienes bloqueadas
+const perfiles = new Map(); // nombre -> avatar (foto de perfil) de los conectados
 const escribiendoDe = new Map(); // conversacion -> Map(nombre -> temporizador)
 let ultimoEscribiendo = 0;
 let sonidoActivo = leer("ns:sonido", true) !== false;
@@ -64,6 +68,13 @@ export function iniciarChat() {
   $("#chat-adios").addEventListener("click", despedirse);
   dibujarSonido();
   iniciarCamara();
+  // foto de perfil: se elige al entrar y se puede cambiar tocando tu avatar
+  const selectorEntrada = montarSelectorAvatar($("#entrada-avatar"), () => $("#chat-nombre").value.trim());
+  $("#chat-nombre").addEventListener("input", selectorEntrada.repintar);
+  document.addEventListener("perfil-cambio", (e) => alCambiarMiPerfil(e.detail.avatar));
+  document.addEventListener("prefs", (e) => {
+    if (e.detail.id === "chatSonido") { sonidoActivo = e.detail.valor; dibujarSonido(); }
+  });
   iniciarLlamadas({ enviar: (datos) => ws?.send(JSON.stringify(datos)), avatar, alCambiar: dibujarCabecera });
 }
 
@@ -106,18 +117,29 @@ function guardarPronto() {
 /* ---------- conexion ---------- */
 
 function conectar() {
-  if (ws && ws.readyState === WebSocket.OPEN) return ws.send(JSON.stringify({ tipo: "login", nombre: intento }));
+  if (ws && ws.readyState === WebSocket.OPEN) return ws.send(JSON.stringify(datosLogin()));
 
   const protocolo = location.protocol === "https:" ? "wss" : "ws";
   const socket = new WebSocket(`${protocolo}://${location.host}/api/ws`);
   ws = socket;
-  socket.onopen = () => socket.send(JSON.stringify({ tipo: "login", nombre: intento }));
+  socket.onopen = () => socket.send(JSON.stringify(datosLogin()));
   socket.onmessage = (evento) => recibir(JSON.parse(evento.data));
   socket.onclose = () => {
     if (socket !== ws || !nombre) return;
     cerrarLocal(); // sin chat no hay señalizacion: se corta la llamada
     reconectar();
   };
+}
+
+const datosLogin = () => ({ tipo: "login", nombre: intento, avatar: perfilGuardado() });
+
+// cambiaste tu foto de perfil: se guarda aqui y se le avisa al servidor para que la vean los demas
+function alCambiarMiPerfil(avatar) {
+  if (!nombre) return;
+  if (avatar) perfiles.set(nombre, avatar); else perfiles.delete(nombre);
+  ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ tipo: "perfil", avatar }));
+  dibujarYo();
+  dibujarLateral();
 }
 
 // si se cae la conexion, intentamos volver a entrar con el mismo nombre
@@ -193,6 +215,17 @@ function recibir(msg) {
       break;
     case "adios":
       alDespedirse(msg.origen);
+      break;
+    case "perfiles":
+      perfiles.clear();
+      for (const [quien, avatar] of Object.entries(msg.perfiles ?? {})) perfiles.set(quien, avatar);
+      dibujarYo();
+      dibujarLateral();
+      break;
+    case "perfil":
+      if (msg.avatar) perfiles.set(msg.origen, msg.avatar); else perfiles.delete(msg.origen);
+      if (msg.origen === nombre) dibujarYo();
+      dibujarLateral();
       break;
     case "llamada":
       procesarLlamada(msg);
@@ -463,17 +496,24 @@ const grupoAbierto = () => (destino.startsWith("g:") ? grupos.find((g) => `g:${g
 function mostrarSala() {
   $("#chat-entrada").hidden = true;
   $("#chat-sala").hidden = false;
-  $("#chat-yo").textContent = nombre;
-  $("#chat-yo-avatar").replaceWith(Object.assign(avatar(nombre), { id: "chat-yo-avatar" }));
+  dibujarYo();
   abrirConversacion(destino, false);
 }
 
+// tu nombre y tu foto en la parte de arriba del lateral
+function dibujarYo() {
+  if (!nombre) return;
+  $("#chat-yo").textContent = nombre;
+  $("#chat-yo-avatar").replaceWith(avatarPropio());
+}
+
+// foto de perfil de alguien (si no tiene, se usa su inicial)
 function avatar(texto, clase = "") {
-  let h = 0;
-  for (const c of texto) h = (h * 31 + c.charCodeAt(0)) % 360;
-  const nodo = el("span", { class: `avatar ${clase}`.trim(), "aria-hidden": "true" }, [...texto][0]?.toUpperCase() ?? "?");
-  nodo.style.setProperty("--tono", h);
-  return nodo;
+  return crearAvatar(texto, clase.includes("grupo") ? null : perfiles.get(texto), clase);
+}
+
+function avatarPropio() {
+  return Object.assign(avatar(nombre), { id: "chat-yo-avatar", title: "Cambiar mi foto de perfil", onclick: () => abrirPrefs("perfil") });
 }
 
 function dibujarLateral() {
@@ -565,7 +605,7 @@ function crearNodo(entrada) {
   const mio = msg.origen === nombre;
   const mostrarQuien = !mio && msg.tipo !== "privado";
   return el("div", { class: `burbuja ${mio ? "mio" : ""} ${msg.tipo === "privado" ? "privado" : ""}`.trim() },
-    mostrarQuien ? el("div", { class: "quien", style: `--tono:${tono(msg.origen)}` }, msg.origen) : null,
+    mostrarQuien ? el("div", { class: "quien", style: `--tono:${tono(msg.origen)}` }, avatar(msg.origen), msg.origen) : null,
     msg.adjunto ? crearAdjunto(msg.adjunto) : null,
     msg.texto ? el("div", { class: "texto-msg" }, msg.texto) : null,
     msg.hora ? el("div", { class: "hora" }, msg.hora) : null

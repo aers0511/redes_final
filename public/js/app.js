@@ -5,6 +5,8 @@ import { iniciarDrive, mostrarDrive } from "./drive.js";
 import { iniciarChat, reanudarChat, olvidarChat } from "./chat.js";
 import { iniciarLogs, mostrarLogs } from "./logs.js";
 import { iniciarTema } from "./tema.js";
+import { iniciarPreferencias } from "./preferencias.js";
+import { montarSelectorAvatar } from "./perfil-ui.js";
 import { leer, guardar } from "./almacen.js";
 
 const $ = (s) => document.querySelector(s);
@@ -67,6 +69,10 @@ function entrarConNombreInicial(evento) {
 
 async function arrancar() {
   iniciarTema();
+  iniciarPreferencias();
+  // la foto de perfil se elige en la pantalla de nombre (y se guarda sola)
+  const selectorInicio = montarSelectorAvatar($("#inicio-avatar"), () => $("#nombre-inicio-input").value.trim());
+  $("#nombre-inicio-input").addEventListener("input", selectorInicio.repintar); // la inicial sigue lo que escribes
   iniciarCorreo();
   iniciarDrive();
   iniciarChat();

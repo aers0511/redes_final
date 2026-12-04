@@ -1,9 +1,9 @@
 // logs.js - registro de protocolos en tiempo real (llega por Server-Sent Events) + historial con IP
 import { api } from "./api.js";
 import { el } from "./dom.js";
+import { pref } from "./preferencias.js";
 
 const $ = (s) => document.querySelector(s);
-const MAX_FILAS = 300;
 
 let fuente = null;
 let historial = [];           // entradas, de la mas vieja a la mas nueva
@@ -17,6 +17,7 @@ let reloj = null;
 
 export function iniciarLogs() {
   $("#logs-filtro").addEventListener("input", pintar);
+  document.addEventListener("prefs", (e) => e.detail.id === "logsFilas" && pintar());
   $("#logs-pausa").addEventListener("click", alternarPausa);
   $("#logs-limpiar").addEventListener("click", () => { historial = []; pendientes = []; pintar(); });
   $("#logs-exportar").addEventListener("click", exportarCsv);
@@ -150,7 +151,7 @@ function filtradas() {
 function pintarHistorial() {
   const lista = filtradas();
   $("#logs-n-historial").textContent = lista.length;
-  const filas = lista.slice(-MAX_FILAS).reverse().map((e) =>
+  const filas = lista.slice(-pref("logsFilas")).reverse().map((e) =>
     el("tr", { class: `nivel-${e.nivel}` },
       el("td", { class: "mono" }, hora(e.t)),
       el("td", {}, etiqueta(e.protocolo)),

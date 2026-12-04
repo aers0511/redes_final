@@ -3,6 +3,7 @@
 // (el canal tambien trae ip, protocolo e idLog para el registro de logs).
 const MensajeDTO = require("../../dto/mensaje.dto");
 const { validarNombre } = require("../../domain/usuario");
+const { validarAvatar } = require("../../domain/perfil");
 const { ValidacionError } = require("../../domain/excepciones");
 
 const MAX_TEXTO = 500;
@@ -36,7 +37,7 @@ class SesionChat {
 
   _login(datos) {
     const nombre = validarNombre(datos.nombre ?? datos.texto);
-    const reanudada = this.hub.entrar(nombre, this.canal);
+    const reanudada = this.hub.entrar(nombre, this.canal, this._avatarDeLogin(datos.avatar));
     this.nombre = nombre;
     if (this.canal.idLog) this.hub.logs.actualizar(this.canal.idLog, { usuario: nombre });
     this._log("Inicio de sesión de chat", reanudada ? "volvió a conectarse" : "nueva sesión");
@@ -45,8 +46,16 @@ class SesionChat {
     this.hub.enviarBloqueadosA(nombre);
   }
 
+  // un avatar mal formado no debe impedir entrar: simplemente se ignora
+  _avatarDeLogin(avatar) {
+    try { return validarAvatar(avatar); } catch { return null; }
+  }
+
   _procesar(datos) {
     switch (datos.tipo) {
+      case "perfil":
+        this.hub.actualizarPerfil(this.nombre, validarAvatar(datos.avatar));
+        return this._log("Perfil actualizado", datos.avatar ? `avatar: ${datos.avatar.tipo}` : "sin avatar");
       case "grupo_crear":
         this.hub.crearGrupo(this.nombre, datos.nombre, datos.miembros);
         return this._log("Grupo creado", String(datos.nombre ?? "").slice(0, 30));

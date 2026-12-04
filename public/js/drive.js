@@ -32,6 +32,12 @@ export function iniciarDrive() {
     })
   );
   pintarModo();
+  document.addEventListener("prefs", (e) => {
+    if (e.detail.id !== "driveVista") return;
+    modo = e.detail.valor;
+    pintarModo();
+    if (cargado) cargar();
+  });
 
   // vista previa
   $("#vp-anterior").addEventListener("click", () => moverVista(-1));

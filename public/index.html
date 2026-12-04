@@ -32,7 +32,8 @@
   <main id="nombre-inicio" class="login" hidden>
     <form id="form-nombre-inicio" class="login-caja">
       <h1>Antes de empezar</h1>
-      <p class="suave">Elige el nombre con el que te verán en el chat.</p>
+      <p class="suave">Elige tu nombre y tu foto de perfil para el chat.</p>
+      <div id="inicio-avatar" class="selector-avatar"></div>
       <input id="nombre-inicio-input" type="text" placeholder="Tu nombre" maxlength="20" minlength="2"
         autocomplete="nickname" required>
       <button class="primario" type="submit">Continuar</button>
@@ -73,6 +74,10 @@
         </svg><svg class="i-luna" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
         </svg></button>
+      <button type="button" id="abrir-prefs" class="menu-ajustes" aria-label="Personalizar">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+        <span>Personalizar</span>
+      </button>
       <button id="salir" class="menu-salir texto">Cerrar sesión</button>
     </nav>
 
@@ -145,6 +150,7 @@
       <form id="chat-entrada" class="chat-entrada">
         <h2>Chat</h2>
         <p class="suave">Elige un nombre para que los demás te vean.</p>
+        <div id="entrada-avatar" class="selector-avatar"></div>
         <input id="chat-nombre" type="text" placeholder="Tu nombre" minlength="2" maxlength="20"
           autocomplete="nickname" required>
         <button class="primario" type="submit">Entrar al chat</button>
@@ -235,6 +241,18 @@
       </div>
     </section>
   </div>
+
+  <dialog id="dlg-prefs" class="ancho">
+    <div class="dialogo">
+      <h3>Personalizar</h3>
+      <div id="prefs-tabs" class="segmentos tabs" role="tablist"></div>
+      <div id="prefs-cuerpo" class="prefs-cuerpo"></div>
+      <div class="dialogo-botones">
+        <button id="prefs-reset" type="button" class="texto peligro">Restablecer todo</button>
+        <button type="button" class="primario" data-cerrar>Listo</button>
+      </div>
+    </div>
+  </dialog>
 
   <dialog id="dlg-bloqueados">
     <div class="dialogo">

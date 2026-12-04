@@ -2,6 +2,7 @@
 import { api, postFormulario } from "./api.js";
 import { el, avisar, formatoFecha } from "./dom.js";
 import { leer, guardar, borrar } from "./almacen.js";
+import { pref } from "./preferencias.js";
 import { iniciarContactos, abrirContactos, agregarContacto, separarRemitente } from "./contactos.js";
 
 const $ = (s) => document.querySelector(s);
@@ -334,7 +335,7 @@ async function abrirCuenta() {
 
 // el HTML del correo va en un iframe sin scripts (sandbox) y con CSP, asi no puede ejecutar nada
 function crearMarco(html) {
-  const csp = "default-src 'none'; img-src https: data:; style-src 'unsafe-inline'";
+  const csp = `default-src 'none'; img-src ${pref("correoImagenes") ? "https: data:" : "data:"}; style-src 'unsafe-inline'`;
   const marco = el("iframe", {
     class: "correo-html",
     sandbox: "allow-same-origin allow-popups allow-popups-to-escape-sandbox", // sin allow-scripts

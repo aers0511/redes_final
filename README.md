@@ -124,3 +124,10 @@ También se aceptan mensajes en JSON de una línea:
 - Los nombres de archivo y rutas del Drive se limpian para no salirse de la carpeta raíz.
 - Todo texto que llega del chat o del correo se muestra como texto, nunca como HTML.
 - El chat por TCP/UDP no pide clave; si lo abres a internet, es público.
+
+## Personalización y foto de perfil
+
+- **Foto de perfil**: se elige en la pantalla "Antes de empezar" (tomar foto, elegir imagen, emoji o icono) y se cambia tocando tu avatar en el chat o en *Personalizar → Perfil*. La foto se reduce a 96×96 en el navegador (~5 KB) y el servidor la valida (`src/domain/perfil.js`) y la reparte a los demás conectados.
+- **Personalizar** (botón en el menú): tema, color de acento, tamaño de texto, esquinas, densidad y animaciones, más opciones propias de Correo, Drive, Chat y Logs. Se guardan en el navegador (`localStorage`).
+- Para agregar una opción nueva basta una línea en `ESQUEMA` de `public/js/preferencias.js` (y su CSS si hace falta).
+- **Celular**: los campos de texto usan mínimo 16 px, así Safari de iPhone no hace zoom al tocarlos (el pellizco para acercar sigue funcionando).
