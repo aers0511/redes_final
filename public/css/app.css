@@ -539,6 +539,10 @@ dialog.ancho { width: min(620px, calc(100% - 32px)); }
 .tarjeta-proto small { color: var(--suave); font-size: 12px; overflow-wrap: anywhere; }
 .tp-num { font-size: 12px; color: var(--suave); margin-top: 4px; }
 .tp-num b { color: var(--texto); }
+.panel-historial .logs-fuente { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 16px; border-bottom: 1px solid var(--linea); }
+.panel-historial .logs-fuente[hidden] { display: none; }
+.panel-historial .logs-fuente select { min-height: 44px; max-width: 100%; }
+.panel-historial .logs-fuente small { color: var(--suave); font-size: 12px; overflow-wrap: anywhere; min-width: 0; }
 .panel { background: var(--superficie); border: 1px solid var(--linea); border-radius: 14px; box-shadow: var(--sombra); overflow: hidden; }
 .panel h3 { padding: 12px 16px; font-size: 15px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--linea); }
 .contador { font-size: 12px; font-weight: 600; background: var(--seleccion); color: var(--acento); border-radius: 980px; padding: 1px 9px; }

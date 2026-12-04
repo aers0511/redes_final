@@ -44,7 +44,7 @@ class PuenteWebSocket {
     }, LATIDO_MS);
     wss.on("close", () => clearInterval(latido));
 
-    console.log("[chat] WebSocket listo en /ws");
+    console.log("[chat] WebSocket listo en /api/ws");
   }
 }
 

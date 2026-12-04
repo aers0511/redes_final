@@ -42,6 +42,8 @@ function crearRutas({ authController, correoController, driveController, chatCon
   router.delete("/chat/archivo/:id/referencia/:referencia", manejar(chatController.revocarReferencia));
 
   router.get("/logs/flujo", logsController.flujo);
+  router.get("/logs/archivos", manejar(logsController.archivos));
+  router.get("/logs/historial", manejar(logsController.historial));
 
   return router;
 }

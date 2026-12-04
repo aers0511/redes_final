@@ -279,6 +279,11 @@
         </section>
         <section class="panel panel-historial">
           <h3>Historial <span id="logs-n-historial" class="contador">0</span></h3>
+          <div id="logs-fuente-caja" class="logs-fuente" hidden>
+            <label for="logs-fuente">Mostrar</label>
+            <select id="logs-fuente"><option value="">En vivo (memoria)</option></select>
+            <small id="logs-fuente-info"></small>
+          </div>
           <div class="tabla-scroll">
             <table class="tabla"><thead><tr><th>Hora</th><th>Protocolo</th><th>Evento</th><th>IP</th><th>Usuario</th><th>Detalle</th></tr></thead><tbody id="logs-historial"></tbody></table>
           </div>

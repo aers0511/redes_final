@@ -16,6 +16,7 @@ const DriveController = require("./controllers/driveController");
 const ChatController = require("./controllers/chatController");
 const LogsController = require("./controllers/logsController");
 const LogService = require("./services/logs/logService");
+const AlmacenLogsFtp = require("./services/logs/almacenLogsFtp");
 const { ipDeReq } = require("./domain/ip");
 const { manejadorErrores } = require("./controllers/base");
 const crearRutas = require("./routes");
@@ -28,12 +29,19 @@ function cabecerasSeguridad(req, res, next) {
   next();
 }
 
-function crearAplicacion({ servirArchivos = false } = {}) {
+// persistirLogs: guarda el historial de logs en el FTP. Solo tiene sentido en un servidor de larga
+// duracion (server.js); en Vercel, cada Function vive poco y no se activa.
+function crearAplicacion({ servirArchivos = false, persistirLogs = false } = {}) {
   if (!settings.web.clave || !settings.web.secreto) {
     throw new Error("Faltan APP_CLAVE o SESSION_SECRET en las variables de entorno.");
   }
 
   const logs = new LogService();
+  // tercer cliente FTP, confinado a su propia raíz (FTP_LOGS_ROOT)
+  const almacenLogs = persistirLogs
+    ? new AlmacenLogsFtp(new FtpService(settings.ftp, settings.ftp.logsRoot), { zonaHoraria: settings.logs.zonaHoraria, retencionDias: settings.logs.retencionDias })
+    : null;
+  if (almacenLogs) logs.conectarAlmacen(almacenLogs);
   const auth = new AuthService(settings.web);
   // Dos clientes FTP independientes: cada uno queda confinado a su propia raíz.
   const ftpDrive = new FtpService(settings.ftp, settings.ftp.driveRoot);
@@ -48,7 +56,7 @@ function crearAplicacion({ servirArchivos = false } = {}) {
     correoController: new CorreoController(smtp, lectores, settings.correo),
     driveController: new DriveController(ftpDrive),
     chatController: new ChatController(hub, ftpChat),
-    logsController: new LogsController(logs),
+    logsController: new LogsController(logs, almacenLogs),
     logs,
   });
 
@@ -101,7 +109,7 @@ function crearAplicacion({ servirArchivos = false } = {}) {
   app.use("/api", rutas);
   if (servirArchivos) app.use(express.static(path.join(__dirname, "..", "public")));
   app.use(manejadorErrores);
-  return { app, hub };
+  return { app, hub, almacenLogs };
 }
 
 module.exports = crearAplicacion;

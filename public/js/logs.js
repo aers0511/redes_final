@@ -14,12 +14,16 @@ let pausado = false;
 let pendientes = [];
 let pintando = false;
 let reloj = null;
+let persistente = false;      // el servidor guarda el historial en el FTP
+let rutaFtp = "";
+let archivo = null;           // dia guardado que se esta viendo: { fecha, total, entradas } (null = en vivo)
 
 export function iniciarLogs() {
   $("#logs-filtro").addEventListener("input", pintar);
   document.addEventListener("prefs", (e) => e.detail.id === "logsFilas" && pintar());
   $("#logs-pausa").addEventListener("click", alternarPausa);
-  $("#logs-limpiar").addEventListener("click", () => { historial = []; pendientes = []; pintar(); });
+  $("#logs-limpiar").addEventListener("click", () => { historial = []; pendientes = []; volverAVivo(); pintar(); });
+  $("#logs-fuente").addEventListener("change", elegirFuente);
   $("#logs-exportar").addEventListener("click", exportarCsv);
 }
 
@@ -48,8 +52,11 @@ function conectar() {
     historial = datos.historial;
     activos = datos.activos;
     servicios = datos.servicios ?? servicios;
+    persistente = Boolean(datos.persistente);
+    rutaFtp = datos.rutaFtp ?? "";
     pendientes = [];
     pintar();
+    cargarFechas();
   });
   fuente.addEventListener("log", (e) => {
     const entrada = JSON.parse(e.data);
@@ -61,6 +68,59 @@ function conectar() {
     pintarActivos();
     pintarProtocolos();
   });
+}
+
+/* ---------- historial guardado en el FTP ---------- */
+
+// lo que muestran las tablas: el dia elegido del FTP o lo que llega en vivo
+const fuenteDatos = () => (archivo ? archivo.entradas : historial);
+
+async function cargarFechas() {
+  const caja = $("#logs-fuente-caja");
+  caja.hidden = !persistente;
+  if (!persistente) return;
+  try {
+    const { fechas } = await api("/api/logs/archivos");
+    const select = $("#logs-fuente");
+    const elegida = archivo?.fecha ?? "";
+    select.replaceChildren(
+      el("option", { value: "" }, "En vivo (memoria)"),
+      ...fechas.map((f) => el("option", { value: f }, `${f} · guardado en el FTP`))
+    );
+    select.value = fechas.includes(elegida) ? elegida : "";
+    infoFuente();
+  } catch (error) {
+    $("#logs-fuente-info").textContent = `No se pudo leer el historial del FTP: ${error.message}`;
+  }
+}
+
+async function elegirFuente() {
+  const fecha = $("#logs-fuente").value;
+  if (!fecha) { volverAVivo(); pintar(); return; }
+  $("#logs-fuente-info").textContent = "Cargando…";
+  try {
+    archivo = await api(`/api/logs/historial?fecha=${encodeURIComponent(fecha)}&limite=5000`);
+    infoFuente();
+  } catch (error) {
+    volverAVivo();
+    $("#logs-fuente-info").textContent = error.message;
+  }
+  pintar();
+}
+
+function volverAVivo() {
+  archivo = null;
+  const select = $("#logs-fuente");
+  if (select) select.value = "";
+  infoFuente();
+}
+
+function infoFuente() {
+  const info = $("#logs-fuente-info");
+  if (!info) return;
+  info.textContent = archivo
+    ? `${archivo.fecha}: ${archivo.entradas.length}${archivo.total > archivo.entradas.length ? ` de ${archivo.total}` : ""} eventos${rutaFtp ? ` · ${rutaFtp}` : ""}`
+    : (rutaFtp ? `Todo se guarda en el FTP: ${rutaFtp}` : "");
 }
 
 function agregar(entrada) {
@@ -114,12 +174,13 @@ const duracion = (iso) => {
 const etiqueta = (protocolo) => el("span", { class: "proto", "data-proto": protocolo }, protocolo);
 
 function pintarProtocolos() {
-  const nombres = [...new Set([...servicios.map((s) => s.protocolo), ...historial.map((e) => e.protocolo)])];
+  const datos = fuenteDatos();
+  const nombres = [...new Set([...servicios.map((s) => s.protocolo), ...datos.map((e) => e.protocolo)])];
   const detalle = Object.fromEntries(servicios.map((s) => [s.protocolo, s.detalle]));
   $("#logs-protocolos").replaceChildren(
     ...nombres.map((p) => {
       const enCurso = activos.filter((a) => a.protocolo === p).length;
-      const total = historial.filter((e) => e.protocolo === p).length;
+      const total = datos.filter((e) => e.protocolo === p).length;
       return el("button", { type: "button", class: "tarjeta-proto" + (filtroProtocolos.has(p) ? " elegido" : "") + (enCurso ? " activo" : ""), "data-proto": p, "aria-pressed": String(filtroProtocolos.has(p)),
           onclick: () => { filtroProtocolos.has(p) ? filtroProtocolos.delete(p) : filtroProtocolos.add(p); pintar(); } },
         el("span", { class: "tp-nombre" }, el("i", { class: "led", "aria-hidden": "true" }), p),
@@ -145,13 +206,14 @@ const pasaProtocolo = (e) => filtroProtocolos.size === 0 || filtroProtocolos.has
 
 function filtradas() {
   const q = $("#logs-filtro").value.trim().toLowerCase();
-  return historial.filter((e) => pasaProtocolo(e) && (!q || `${e.ip} ${e.usuario} ${e.evento} ${e.detalle} ${e.protocolo}`.toLowerCase().includes(q)));
+  return fuenteDatos().filter((e) => pasaProtocolo(e) && (!q || `${e.ip} ${e.usuario} ${e.evento} ${e.detalle} ${e.protocolo}`.toLowerCase().includes(q)));
 }
 
 function pintarHistorial() {
   const lista = filtradas();
   $("#logs-n-historial").textContent = lista.length;
-  const filas = lista.slice(-pref("logsFilas")).reverse().map((e) =>
+  // un dia del FTP se muestra completo (ya viene acotado por el servidor); en vivo manda la preferencia
+  const filas = lista.slice(archivo ? 0 : -pref("logsFilas")).reverse().map((e) =>
     el("tr", { class: `nivel-${e.nivel}` },
       el("td", { class: "mono" }, hora(e.t)),
       el("td", {}, etiqueta(e.protocolo)),

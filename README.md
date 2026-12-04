@@ -88,6 +88,25 @@ Los mensajes de `nc` aparecen en la página y los de la página aparecen en `nc`
 También se aceptan mensajes en JSON de una línea:
 `{"tipo":"privado","destino":"Ana","texto":"hola"}`.
 
+## Historial de logs en el FTP
+
+Todo lo que aparece en *Registros* (HTTP, WebSocket, TCP, UDP, WebRTC, SMTP, IMAP, POP3 y FTP) se guarda
+también en el FTP, en la carpeta `FTP_LOGS_ROOT` (por defecto `/NetSuite/Logs`):
+
+- Un archivo por día, `logs-AAAA-MM-DD.jsonl`, con una entrada JSON por línea. El día se calcula con
+  `LOGS_ZONA_HORARIA`.
+- Se escribe en lote cada 10 s y al apagar con PM2 (SIGINT/SIGTERM). Si el FTP no responde, las entradas
+  esperan en memoria (máximo 5000) y se reintentan; los registros en pantalla siguen funcionando.
+- Al arrancar, el servidor recupera las últimas 1000 entradas guardadas, así que un reinicio ya no borra el historial.
+- En *Registros → Historial* el selector **Mostrar** permite abrir cualquier día guardado en el FTP.
+- Se borran los archivos de más de `LOGS_RETENCION_DIAS` días (0 conserva todo). `LOGS_PERSISTIR=false` lo desactiva.
+- En Vercel no se activa: cada Function vive poco y no comparte memoria.
+
+**TCP y UDP en Registros:** TCP deja conexión, login, mensajes inválidos, errores, inactividad y cierre (con bytes
+recibidos y enviados). UDP no tiene conexiones, así que cada origen (IP:puerto) cuenta como una sesión que se
+cierra tras 30 s sin datagramas; además se registra cada datagrama (máximo 20 por IP por minuto, el resto se
+resume en un solo evento). Ambos servicios dejan un evento `Servicio iniciado` al arrancar.
+
 ## Publicarlo en tu servidor
 
 1. **DNS:** en Vercel (Domains → DNS Records) agrega un registro **A**: nombre `netsuite`,

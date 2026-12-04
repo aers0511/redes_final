@@ -28,6 +28,12 @@ class FtpService {
     return this._usar((cliente) => cliente.uploadFrom(Readable.from([buffer]), destino));
   }
 
+  // agrega al final de un archivo (lo crea si no existe): sirve para historiales tipo bitacora
+  anexar(buffer, rutaCarpeta, nombre) {
+    const destino = path.posix.join(this._limpiarRuta(rutaCarpeta), this._limpiarNombre(nombre));
+    return this._usar((cliente) => cliente.appendFrom(Readable.from([buffer]), destino));
+  }
+
   descargar(ruta, salida, inicio = 0) {
     const origen = this._limpiarRuta(ruta);
     return this._usar((cliente) => cliente.downloadTo(salida, origen, inicio));

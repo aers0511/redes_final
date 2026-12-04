@@ -24,6 +24,12 @@ module.exports = {
     secure: process.env.FTP_SECURE === "true",
     driveRoot: process.env.FTP_DRIVE_ROOT || "/Drive",
     chatRoot: process.env.FTP_CHAT_ROOT || "/NetSuite/Chat",
+    logsRoot: process.env.FTP_LOGS_ROOT || "/NetSuite/Logs",
+  },
+  logs: {
+    persistir: process.env.LOGS_PERSISTIR !== "false", // guarda el historial en el FTP
+    zonaHoraria: process.env.LOGS_ZONA_HORARIA || "America/Hermosillo", // define en que dia cae cada evento
+    retencionDias: numero(process.env.LOGS_RETENCION_DIAS, 30),
   },
   correo: {
     usuario: usuarioCorreo,

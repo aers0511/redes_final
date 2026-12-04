@@ -18,6 +18,24 @@ class LogService extends EventEmitter {
     this.activos = new Map(); // id -> { id, protocolo, ip, usuario, detalle, desde }
     this.contador = 0;
     this.resolverUsuario = null; // (ip) => nombre del chat conectado desde esa IP
+    this.almacen = null;         // opcional: algo con agregar(entrada) y cargarRecientes(max) (ver almacenLogsFtp)
+    this.arranque = new Date().toISOString();
+  }
+
+  // Conecta un almacen persistente: lo registrado desde ahora tambien se guarda, y el
+  // historial de ejecuciones anteriores se recupera en segundo plano.
+  conectarAlmacen(almacen) {
+    this.almacen = almacen;
+    almacen.cargarRecientes(MAX_HISTORIAL)
+      .then((anteriores) => this.hidratar(anteriores))
+      .catch((error) => console.error(`[logs] No se pudo recuperar el historial del FTP: ${error.message}`));
+  }
+
+  // Pone al frente las entradas de ejecuciones anteriores. Solo entran las anteriores al arranque
+  // de este proceso: asi nunca se duplican con las que ya se registraron en memoria.
+  hidratar(anteriores) {
+    const previas = anteriores.filter((e) => e.t < this.arranque);
+    this.historial = [...previas, ...this.historial].slice(-MAX_HISTORIAL);
   }
 
   registrar({ protocolo, evento, ip = "", usuario = "", detalle = "", nivel = "info" }) {
@@ -33,6 +51,7 @@ class LogService extends EventEmitter {
     };
     this.historial.push(entrada);
     if (this.historial.length > MAX_HISTORIAL) this.historial.shift();
+    this._guardar(entrada);
     this.emit("log", entrada);
     return entrada;
   }
@@ -54,7 +73,8 @@ class LogService extends EventEmitter {
     this.emit("activos");
   }
 
-  cerrar(id, { detalle, nivel = "info" } = {}) {
+  // extra: dato opcional que se agrega al detalle por defecto (por ejemplo, bytes transferidos)
+  cerrar(id, { detalle, nivel = "info", extra = "" } = {}) {
     const activo = this.activos.get(id);
     if (!activo) return;
     this.activos.delete(id);
@@ -63,7 +83,7 @@ class LogService extends EventEmitter {
       evento: "Cerrado",
       ip: activo.ip,
       usuario: activo.usuario,
-      detalle: detalle ?? `${activo.detalle} · duró ${duracion(Date.now() - Date.parse(activo.desde))}`,
+      detalle: detalle ?? `${activo.detalle} · duró ${duracion(Date.now() - Date.parse(activo.desde))}${extra ? ` · ${extra}` : ""}`,
       nivel,
     });
     this.emit("activos");
@@ -71,6 +91,11 @@ class LogService extends EventEmitter {
 
   snapshot() {
     return { historial: this.historial.slice(-500), activos: [...this.activos.values()] };
+  }
+
+  // guardar nunca debe romper el registro: si el almacen falla, el log en memoria sigue funcionando
+  _guardar(entrada) {
+    try { this.almacen?.agregar(entrada); } catch (error) { console.error("[logs] almacén:", error.message); }
   }
 
   _usuarioDe(ip) {

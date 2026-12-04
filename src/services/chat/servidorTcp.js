@@ -15,7 +15,15 @@ class ServidorTcp {
 
   iniciar() {
     const servidor = net.createServer((socket) => this._atender(socket));
-    servidor.listen(this.puerto, () => console.log(`[chat] TCP escuchando en el puerto ${this.puerto}`));
+    // sin este manejador, un puerto ocupado tiraria todo el proceso (incluida la web)
+    servidor.on("error", (error) => {
+      console.error("[chat] TCP:", error.message);
+      this.hub.logs.registrar({ protocolo: "TCP", evento: "Error del servicio", detalle: error.message, nivel: "error" });
+    });
+    servidor.listen(this.puerto, () => {
+      console.log(`[chat] TCP escuchando en el puerto ${this.puerto}`);
+      this.hub.logs.registrar({ protocolo: "TCP", evento: "Servicio iniciado", detalle: `escuchando en el puerto ${this.puerto}` });
+    });
     return servidor;
   }
 
@@ -26,18 +34,32 @@ class ServidorTcp {
     const canal = { enviar: (dto) => socket.write(codificar(dto)), ip, protocolo: "TCP", idLog };
     const sesion = new SesionChat(this.hub, canal);
 
-    socket.setTimeout(INACTIVIDAD_MS, () => socket.destroy());
+    socket.setTimeout(INACTIVIDAD_MS, () => {
+      this._registrar(canal, "Inactividad", "se cerró por 10 min sin datos", "warn");
+      socket.destroy();
+    });
     canal.enviar(MensajeDTO.sistema("Escribe tu nombre para entrar"));
 
     socket.on("data", (datos) => {
       try {
         for (const linea of lector.agregar(datos)) sesion.recibir(decodificar(linea));
       } catch (error) {
+        this._registrar(canal, "Mensaje inválido", error.message, "warn");
         canal.enviar(MensajeDTO.error(error.message));
       }
     });
-    socket.on("close", () => { sesion.cerrar(); this.hub.logs.cerrar(idLog); });
-    socket.on("error", () => socket.destroy());
+    socket.on("close", () => {
+      sesion.cerrar();
+      this.hub.logs.cerrar(idLog, { extra: `${socket.bytesRead} B recibidos, ${socket.bytesWritten} B enviados` });
+    });
+    socket.on("error", (error) => {
+      this._registrar(canal, "Error de conexión", error.code || error.message, "warn");
+      socket.destroy();
+    });
+  }
+
+  _registrar(canal, evento, detalle, nivel) {
+    this.hub.logs.registrar({ protocolo: "TCP", evento, ip: canal.ip, detalle, nivel });
   }
 }
 
