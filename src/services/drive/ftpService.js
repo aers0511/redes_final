@@ -8,8 +8,10 @@ const { ErrorApp, ValidacionError, ServicioError } = require("../../domain/excep
 const CARACTERES_PROHIBIDOS = /[\r\n\0]/;
 
 class FtpService {
-  constructor(config) {
+  constructor(config, raiz = "/") {
     this.config = config;
+    if (CARACTERES_PROHIBIDOS.test(String(raiz))) throw new ValidacionError("Raíz FTP no permitida");
+    this.raiz = path.posix.normalize("/" + String(raiz || "/").replace(/^\/+/, ""));
   }
 
   listar(ruta) {
@@ -111,6 +113,8 @@ class FtpService {
         password: this.config.password,
         secure: this.config.secure,
       });
+      // Cada instancia queda confinada a su propia carpeta del FTP.
+      if (this.raiz !== "/") await cliente.ensureDir(this.raiz);
       return await accion(cliente);
     } catch (error) {
       if (error instanceof ErrorApp) throw error;
@@ -122,8 +126,11 @@ class FtpService {
 
   _limpiarRuta(ruta = "/") {
     if (CARACTERES_PROHIBIDOS.test(ruta)) throw new ValidacionError("Ruta no permitida");
-    // normalize ya resuelve los ".." y como empieza con "/" no se puede salir de la raiz
-    return path.posix.normalize("/" + ruta);
+    // Las rutas recibidas son relativas a la raíz asignada a esta instancia.
+    // Aunque incluyan .. o comiencen con /, nunca pueden salir de esa carpeta.
+    const relativa = path.posix.normalize("/" + String(ruta).replace(/^\/+/, ""));
+    if (this.raiz === "/") return relativa;
+    return path.posix.join(this.raiz, relativa.replace(/^\/+/, ""));
   }
 
   _limpiarNombre(nombre = "") {

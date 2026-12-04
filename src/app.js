@@ -35,8 +35,10 @@ function crearAplicacion({ servirArchivos = false } = {}) {
 
   const logs = new LogService();
   const auth = new AuthService(settings.web);
-  const ftp = new FtpService(settings.ftp);
-  const almacenChat = new AlmacenArchivos(ftp, settings.web.secreto);
+  // Dos clientes FTP independientes: cada uno queda confinado a su propia raíz.
+  const ftpDrive = new FtpService(settings.ftp, settings.ftp.driveRoot);
+  const ftpChat = new FtpService(settings.ftp, settings.ftp.chatRoot);
+  const almacenChat = new AlmacenArchivos(ftpChat, settings.web.secreto);
   const hub = new ChatHub(logs, almacenChat);
   const smtp = new SmtpService(settings.correo);
   const lectores = { imap: new ImapService(settings.correo), pop3: new Pop3Service(settings.correo) };
@@ -44,8 +46,8 @@ function crearAplicacion({ servirArchivos = false } = {}) {
   const rutas = crearRutas({
     authController: new AuthController(auth),
     correoController: new CorreoController(smtp, lectores, settings.correo),
-    driveController: new DriveController(ftp),
-    chatController: new ChatController(hub, ftp),
+    driveController: new DriveController(ftpDrive),
+    chatController: new ChatController(hub, ftpChat),
     logsController: new LogsController(logs),
     logs,
   });

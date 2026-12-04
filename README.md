@@ -62,14 +62,20 @@ sudo adduser drive
 sudo systemctl restart vsftpd
 ```
 
-Después pon `FTP_USUARIO` y `FTP_PASSWORD` en el `.env`. En producción, el mismo FTP
-configurado para Drive también almacena los adjuntos del chat: NetSuite crea automáticamente
-`/NetSuite/Chat` y guarda cada archivo junto con un pequeño JSON de metadatos. No se mezclan
-con los archivos que el usuario sube a `/Drive` y no se borran al reiniciar una Function de Vercel.
+Después configura `FTP_HOST`, `FTP_PORT`, `FTP_USUARIO` y `FTP_PASSWORD` en las variables
+de entorno de Vercel. El mismo servidor FTP se utiliza mediante dos clientes aislados:
 
-El usuario FTP debe tener permisos de lectura, escritura y creación de carpetas. No se requieren
-variables nuevas: se reutilizan `FTP_HOST`, `FTP_PORT`, `FTP_USUARIO`, `FTP_PASSWORD` y
-`FTP_SECURE`, además de `SESSION_SECRET` para firmar referencias de reproducción.
+- `FTP_DRIVE_ROOT=/Drive`: archivos del módulo Drive.
+- `FTP_CHAT_ROOT=/NetSuite/Chat`: videos, notas de voz, imágenes y metadatos del chat.
+
+NetSuite crea las carpetas raíz si no existen. Cada módulo solo puede operar dentro de su
+propia raíz; las rutas recibidas desde el navegador no permiten salir de ella. El almacenamiento
+persistente evita que los adjuntos desaparezcan al reiniciar una Function de Vercel.
+
+El usuario FTP necesita permisos de lectura, escritura y creación de carpetas. Configura también
+`FTP_SECURE` según el proveedor y `SESSION_SECRET` para firmar las referencias de reproducción.
+Si ya tenías archivos guardados en la raíz anterior del FTP, muévelos a `/Drive` para que sigan
+apareciendo en el módulo Drive. No uses la misma carpeta para ambas variables.
 
 ## Probar el chat por TCP y UDP
 

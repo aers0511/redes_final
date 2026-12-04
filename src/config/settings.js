@@ -22,6 +22,8 @@ module.exports = {
     usuario: process.env.FTP_USUARIO || "",
     password: process.env.FTP_PASSWORD || "",
     secure: process.env.FTP_SECURE === "true",
+    driveRoot: process.env.FTP_DRIVE_ROOT || "/Drive",
+    chatRoot: process.env.FTP_CHAT_ROOT || "/NetSuite/Chat",
   },
   correo: {
     usuario: usuarioCorreo,

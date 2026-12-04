@@ -24,7 +24,7 @@ class AlmacenArchivos {
   constructor(ftp = null, secreto = "") {
     this.ftp = ftp;
     this.secreto = secreto;
-    this.base = "/NetSuite/Chat";
+    // La instancia FTP del chat ya está confinada a FTP_CHAT_ROOT.
     this.archivos = new Map();
     this.total = 0;
     if (!ftp) {
@@ -43,12 +43,10 @@ class AlmacenArchivos {
     };
 
     if (this.ftp) return (async () => {
-      await this.ftp.crearCarpeta("/", "NetSuite");
-      await this.ftp.crearCarpeta("/NetSuite", "Chat");
       const extension = EXTENSIONES[mimeNormalizado] || "bin";
-      const ruta = `${this.base}/${meta.id}.${extension}`;
-      await this.ftp.subir(buffer, this.base, `${meta.id}.${extension}`);
-      await this.ftp.subir(Buffer.from(JSON.stringify({ ...meta, ruta }), "utf8"), this.base, `${meta.id}.json`);
+      const ruta = `/${meta.id}.${extension}`;
+      await this.ftp.subir(buffer, "/", `${meta.id}.${extension}`);
+      await this.ftp.subir(Buffer.from(JSON.stringify({ ...meta, ruta }), "utf8"), "/", `${meta.id}.json`);
       return meta;
     })();
 
@@ -133,7 +131,7 @@ class AlmacenArchivos {
     }
     return (async () => {
       try {
-        const buffer = await this.ftp.leerBuffer(`${this.base}/${id}.json`, 16 * 1024);
+        const buffer = await this.ftp.leerBuffer(`/${id}.json`, 16 * 1024);
         const meta = JSON.parse(buffer.toString("utf8"));
         if (meta.id !== id || typeof meta.ruta !== "string" || !MIME_PERMITIDOS.has(String(meta.mime).toLowerCase()) || !Number.isSafeInteger(meta.tamano)) return null;
         return meta;
