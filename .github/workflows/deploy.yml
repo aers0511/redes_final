@@ -1,0 +1,25 @@
+
+name: Deploy NetSuite Azure
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: netsuite-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Actualizar servidor Azure
+    runs-on: [self-hosted, linux, x64]
+
+    steps:
+      - name: Desplegar NetSuite
+        run: /opt/netsuite/scripts/deploy.sh
