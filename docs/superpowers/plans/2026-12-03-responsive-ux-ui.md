@@ -27,6 +27,7 @@
 - **Dark theme:** action menus, dialogs, focus indicators, and text remain legible. Verify in Task 4.
 - **Long or dynamic labels:** “Reanudar (N nuevos)” and long file/message titles do not overlap neighboring controls. Verify in Tasks 2–3.
 - **Keyboard and touch:** menus open/close with native keyboard behavior, preserve usable focus, and controls remain easy to tap. Verify in Tasks 1 and 3.
+- **Navigation settings:** theme, personalization, and sign-out stay anchored at the bottom of the desktop sidebar while remaining under “Más” on mobile. Verify in Task 3.
 
 ---
 
@@ -54,8 +55,8 @@ The project has no test files or test runner. Use the existing local app and bro
 - Preserves the existing Correo control IDs: `correo-filtros-btn`, `correo-contactos`, `correo-cuenta`, `correo-actualizar`, and `correo-redactar`.
 
 - [ ] **Step 1: Reproduce the current crowded Correo header** in the local app at 390 px and 1280 px. Record the current positions of the title, search, protocol toggle, and action buttons before changing markup.
-- [ ] **Step 2: Group secondary Correo actions** in `public/index.html`. Keep IMAP/POP3 and “Redactar” directly visible; place “Filtros”, “Actualizar”, “Contactos”, and “Cuenta” in a native `<details>` disclosure with the visible label “Otros”. Preserve each action's existing ID, text, and button type.
-- [ ] **Step 3: Implement `iniciarMenusDeAcciones(): void`** in `public/js/app.js` and call it once from `arrancar()`. Use `(max-width: 760px)` to close open disclosures when crossing the breakpoint. Keep all four secondary actions inside the native disclosure at every width. Close the active disclosure after its action is clicked; return focus to its summary unless the action opened a dialog. Close all toolbar disclosures when `cambiarVista()` changes sections.
+- [ ] **Step 2: Group secondary Correo actions** in `public/index.html`. Keep IMAP/POP3 and “Redactar” directly visible; place “Filtros”, “Actualizar”, “Contactos”, and “Cuenta” in a native `<details>` disclosure with the visible label “Otros”. Give its panel the ID `correo-otros-panel`, and give the summary `role="button"`, `aria-controls="correo-otros-panel"`, and `aria-expanded="false"` so its accessible role and state are explicit. Preserve each action's existing ID, text, and button type.
+- [ ] **Step 3: Implement `iniciarMenusDeAcciones(): void`** in `public/js/app.js` and call it once from `arrancar()`. Use `(max-width: 760px)` to close open disclosures when crossing the breakpoint. Keep all four secondary actions inside the native disclosure at every width. Synchronize `aria-expanded` on each summary with its disclosure's `open` state. Close the active disclosure after its action is clicked; return focus to its summary unless the action opened a dialog. Close all toolbar disclosures when `cambiarVista()` changes sections.
 - [ ] **Step 4: Style the responsive Correo header** in `public/css/app.css`. On desktop, align title/search and the compact toolbar with consistent gaps while keeping the four secondary actions under “Otros”. On mobile, place title with “Redactar”, search at full width, and protocol selector with “Otros”; position the open panel so it overlays content rather than being clipped or hidden behind the view.
 - [ ] **Step 5: Verify Correo in the browser.** At 320, 390, 760, 761, and 1280 px, check that controls do not overlap, the page does not scroll horizontally, and the disclosure remains usable across the breakpoint. Use keyboard Enter/Space on “Otros” at mobile and desktop; verify all four existing actions remain named and operable, the menu closes after selection, the filter panel still opens, and Contactos/Cuenta still open their dialogs.
 - [ ] **Step 6: Check JavaScript syntax** with `Get-Content -Raw public\js\app.js | node --input-type=module --check`.
@@ -77,22 +78,24 @@ The project has no test files or test runner. Use the existing local app and bro
 - [ ] **Step 4: Improve narrow content layouts** in `public/css/app.css`. Keep file metadata truncation intentional and keep log-table horizontal scrolling inside `.tabla-scroll`, not on the page.
 - [ ] **Step 5: Verify Drive and Logs** at 320, 390, 760, 1024, and 1440 px. Confirm view switching, upload/folder dialogs, pause/resume, clear, and CSV export controls retain their existing IDs and behavior; confirm long file names and pause labels remain readable.
 
-### Task 3: Improving entry screens, Chat controls, and shared dialogs
+### Task 3: Improving navigation, entry screens, Chat controls, and shared dialogs
 
 **Files:**
 - Modify: `public/css/app.css`
 - Modify: `public/index.html` only if a semantic wrapper is needed; preserve existing control IDs.
 
 **Interfaces:**
+- Keeps desktop appearance/personalization/sign-out controls anchored at the bottom of the sidebar and preserves their mobile “Más” menu.
 - Preserves the existing `chat-titulo-acciones`, `chat-lateral`, `chat-form`, `chat-fila`, and dialog markup and handlers.
 - Does not move chat actions into a menu or remove direct access.
 
-- [ ] **Step 1: Inspect the login/name-entry forms and Chat** at 320 px and 1280 px, including the longest title actions and a populated mobile conversation strip.
+- [ ] **Step 1: Inspect the navigation settings, login/name-entry forms, and Chat** at 320 px and 1280 px, including the longest title actions and a populated mobile conversation strip.
 - [ ] **Step 2: Keep entry forms usable** in `public/css/app.css`. Ensure login and initial-name forms fit within narrow viewports and text inputs remain at least 16 px on mobile to avoid Safari zoom.
-- [ ] **Step 3: Adjust the Chat header and conversation strip** in `public/css/app.css`. Allow title actions to wrap cleanly; keep conversation chips horizontally scrollable within the sidebar and large enough to tap.
-- [ ] **Step 4: Adjust the message composer** in `public/css/app.css`. Keep the message input flexible, prevent attachment/camera/emoji/send controls from overlapping, and use 44 px touch targets where they fit.
-- [ ] **Step 5: Make shared dialog footers wrap** in `public/css/app.css` at narrow widths without changing dialog actions or their order.
-- [ ] **Step 6: Verify entry screens, Chat, and dialogs** at 320, 390, 760, and 1280 px. Test a long conversation title, a long message, keyboard focus, composer controls, and a dialog with multiple footer buttons; confirm no controls are clipped or made unreachable.
+- [ ] **Step 3: Anchor navigation settings at the desktop sidebar bottom** in `public/css/app.css`. Keep theme, personalization, and sign-out in their existing group and preserve the mobile “Más” layout.
+- [ ] **Step 4: Adjust the Chat header and conversation strip** in `public/css/app.css`. Allow title actions to wrap cleanly; keep conversation chips horizontally scrollable within the sidebar and large enough to tap.
+- [ ] **Step 5: Adjust the message composer** in `public/css/app.css`. Keep the message input flexible, prevent attachment/camera/emoji/send controls from overlapping, and use 44 px touch targets where they fit.
+- [ ] **Step 6: Make shared dialog footers wrap** in `public/css/app.css` at narrow widths without changing dialog actions or their order.
+- [ ] **Step 7: Verify navigation, entry screens, Chat, and dialogs** at 320, 390, 760, and 1280 px. Confirm settings are at the desktop sidebar bottom and still accessible under mobile “Más”; test a long conversation title, a long message, keyboard focus, composer controls, and a dialog with multiple footer buttons. Confirm no controls are clipped or unreachable.
 
 ### Task 4: Running the cross-view acceptance review
 

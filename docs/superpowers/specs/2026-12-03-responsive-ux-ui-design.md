@@ -26,6 +26,7 @@ La aplicación ya tiene una identidad visual funcional —azul de acento, superf
 ### Estructura compartida
 
 - Mantener la navegación lateral de escritorio y la navegación inferior de móvil existente.
+- En escritorio, anclar al fondo de la navegación el grupo de modo claro/oscuro, personalización y cierre de sesión; en móvil, conservarlo dentro de “Más”.
 - Dar a las cabeceras un orden predecible: título y búsqueda primero; acciones relacionadas agrupadas después.
 - Usar separaciones y tamaños de control consistentes en Correo, Drive, Chat y Logs.
 - Permitir que las barras se adapten al ancho disponible sin comprimir etiquetas ni crear filas amontonadas.
@@ -79,6 +80,7 @@ El modo oscuro seguirá usando las variables ya definidas en `app.css`. Se conse
 4. El tema, la búsqueda, los diálogos existentes, la navegación y los flujos principales conservan su comportamiento.
 5. Se puede navegar por controles y menús con teclado y entender sus etiquetas con tecnologías de asistencia.
 6. La revisión visual cubre las cuatro secciones en móvil y escritorio, incluyendo temas claro y oscuro.
+7. En escritorio, los controles de tema, personalización y cierre de sesión quedan al fondo de la barra lateral; en móvil siguen accesibles desde “Más”.
 
 ## Decisiones para implementación
 
