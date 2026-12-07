@@ -172,13 +172,27 @@ function guardarPronto() {
 /* ---------- conexion ---------- */
 
 function conectar() {
-  if (ws && ws.readyState === WebSocket.OPEN) return ws.send(JSON.stringify(datosLogin()));
+  // Evitar conexiones duplicadas o iniciar sesión otra vez.
+  if (
+    ws &&
+    (ws.readyState === WebSocket.CONNECTING ||
+      ws.readyState === WebSocket.OPEN)
+  ) {
+    return;
+  }
 
   const protocolo = location.protocol === "https:" ? "wss" : "ws";
   const socket = new WebSocket(`${protocolo}://${location.host}/api/ws`);
   ws = socket;
-  socket.onopen = () => socket.send(JSON.stringify(datosLogin()));
-  socket.onmessage = (evento) => recibir(JSON.parse(evento.data));
+
+  socket.onopen = () => {
+    socket.send(JSON.stringify(datosLogin()));
+  };
+
+  socket.onmessage = (evento) => {
+    recibir(JSON.parse(evento.data));
+  };
+
   socket.onclose = () => {
     if (socket !== ws || !nombre) return;
     if (grabacion || grabacionEnCurso) {
