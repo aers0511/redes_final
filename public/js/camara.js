@@ -29,8 +29,8 @@ export async function abrirCamara(callback, { titulo = "Tomar foto", boton = "En
   } catch (error) {
     $("#camara-error").textContent =
       error.message === "sin-medios" ? "La cámara necesita HTTPS (o localhost)."
-      : error.name === "NotAllowedError" ? "Permiso denegado: permite la cámara en el navegador."
-      : "No se pudo abrir la cámara.";
+        : error.name === "NotAllowedError" ? "Permiso denegado: permite la cámara en el navegador."
+          : "No se pudo abrir la cámara.";
     $("#camara-capturar").disabled = true;
   }
 }
@@ -41,7 +41,10 @@ function capturar() {
   const lienzo = document.createElement("canvas");
   lienzo.width = video.videoWidth;
   lienzo.height = video.videoHeight;
-  lienzo.getContext("2d").drawImage(video, 0, 0);
+  const ctx = lienzo.getContext("2d");
+  ctx.translate(lienzo.width, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(video, 0, 0);
   lienzo.toBlob((blob) => {
     blobFoto = blob;
     $("#camara-foto").src = URL.createObjectURL(blob);
