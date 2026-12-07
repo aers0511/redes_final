@@ -34,8 +34,9 @@ export function montarSelectorAvatar(contenedor, obtenerNombre = () => "") {
 
   function panel() {
     if (pestana === "foto") {
+      s
       return el("div", { class: "avatar-acciones" },
-        el("button", { type: "button", class: "primario", onclick: () => abrirCamara(conFoto, { titulo: "Foto de perfil", boton: "Usar esta foto", circular: true }), "Tomar foto"),
+        el("button", { type: "button", class: "primario", onclick: () => abrirCamara(conFoto, { titulo: "Foto de perfil", boton: "Usar esta foto", circular: true }) }, "Tomar foto"),
         el("button", { type: "button", class: "secundario", onclick: () => galeria.click() }, "Elegir imagen"));
     }
     const opciones = pestana === "emoji"
