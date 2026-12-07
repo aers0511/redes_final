@@ -18,6 +18,7 @@ const ChatController = require("./controllers/chatController");
 const LogsController = require("./controllers/logsController");
 const LogService = require("./services/logs/logService");
 const AlmacenLogsFtp = require("./services/logs/almacenLogsFtp");
+const crearLlamadasController = require("./controllers/llamadasController");
 const { ipDeReq } = require("./domain/ip");
 const { manejadorErrores } = require("./controllers/base");
 const crearRutas = require("./routes");
@@ -58,6 +59,7 @@ function crearAplicacion({ servirArchivos = false, persistirLogs = false } = {})
     driveController: new DriveController(ftpDrive),
     chatController: new ChatController(hub, ftpChat, new AlmacenStickers(ftpChat)),
     logsController: new LogsController(logs, almacenLogs),
+    llamadasController: crearLlamadasController(settings.turn),
     logs,
   });
 

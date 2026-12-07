@@ -17,6 +17,14 @@ module.exports = {
     puertoTcp: numero(process.env.CHAT_TCP_PORT, 5000),
     puertoUdp: numero(process.env.CHAT_UDP_PORT, 5001),
   },
+  turn: {
+    enabled: process.env.TURN_ENABLED === "true",
+    host: process.env.TURN_HOST || "",
+    puerto: numero(process.env.TURN_PORT, 3478),
+    secreto: process.env.TURN_SHARED_SECRET || "",
+    ttl: numero(process.env.TURN_TTL, 3600),
+  },
+
   ftp: {
     host: process.env.FTP_HOST || "127.0.0.1",
     puerto: numero(process.env.FTP_PORT, 21),

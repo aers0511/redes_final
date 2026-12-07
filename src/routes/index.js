@@ -8,7 +8,7 @@ const subidaChat = multer({ storage: multer.memoryStorage(), limits: { fileSize:
 
 const nombreDe = (req) => String(req.query.ruta ?? req.body?.ruta ?? "/").split("/").pop() || "/";
 
-function crearRutas({ authController, correoController, driveController, chatController, logsController, logs }) {
+function crearRutas({ authController, correoController, driveController, chatController, logsController, llamadasController, logs }) {
   const router = express.Router();
 
   // publicas
@@ -18,6 +18,10 @@ function crearRutas({ authController, correoController, driveController, chatCon
   // todo lo que sigue necesita sesion
   router.use(authController.requiereSesion);
   router.get("/sesion", manejar(authController.sesion));
+  router.get(
+    "/llamadas/turn-credentials",
+    manejar(llamadasController.credenciales)
+  );
 
   const lector = (req) => (req.query.protocolo === "pop3" ? "POP3" : "IMAP");
 
