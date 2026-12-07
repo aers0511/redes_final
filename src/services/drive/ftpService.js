@@ -1,7 +1,9 @@
-// ftpService.js - el "Drive": cada operacion abre una conexion FTP, hace su trabajo y la cierra.
+
+// ftpService.js - el "Drive": cada operación abre una conexión FTP, hace su trabajo y la cierra.
 const ftp = require("basic-ftp");
+const fs = require("fs");
 const path = require("path");
-const { Readable } = require("stream");
+const { Readable, Writable } = require("stream");
 const ArchivoDTO = require("../../dto/archivo.dto");
 const { ErrorApp, ValidacionError, ServicioError } = require("../../domain/excepciones");
 
@@ -10,7 +12,9 @@ const CARACTERES_PROHIBIDOS = /[\r\n\0]/;
 class FtpService {
   constructor(config, raiz = "/") {
     this.config = config;
-    if (CARACTERES_PROHIBIDOS.test(String(raiz))) throw new ValidacionError("Raíz FTP no permitida");
+    if (CARACTERES_PROHIBIDOS.test(String(raiz))) {
+      throw new ValidacionError("Raíz FTP no permitida");
+    }
     this.raiz = path.posix.normalize("/" + String(raiz || "/").replace(/^\/+/, ""));
   }
 
@@ -18,7 +22,6 @@ class FtpService {
     const destino = this._limpiarRuta(ruta);
     return this._usar(async (cliente) => {
       const archivos = (await cliente.list(destino)).map(ArchivoDTO.desdeFtp);
-      // carpetas primero y luego por nombre
       return archivos.sort((a, b) => b.esCarpeta - a.esCarpeta || a.nombre.localeCompare(b.nombre));
     });
   }
@@ -28,7 +31,6 @@ class FtpService {
     return this._usar((cliente) => cliente.uploadFrom(Readable.from([buffer]), destino));
   }
 
-  // agrega al final de un archivo (lo crea si no existe): sirve para historiales tipo bitacora
   anexar(buffer, rutaCarpeta, nombre) {
     const destino = path.posix.join(this._limpiarRuta(rutaCarpeta), this._limpiarNombre(nombre));
     return this._usar((cliente) => cliente.appendFrom(Readable.from([buffer]), destino));
@@ -45,7 +47,6 @@ class FtpService {
   }
 
   leerBuffer(ruta, maximo = 64 * 1024) {
-    const { Writable } = require("stream");
     const origen = this._limpiarRuta(ruta);
     return this._usar(async (cliente) => {
       const partes = [];
@@ -53,7 +54,9 @@ class FtpService {
       const salida = new Writable({
         write(chunk, encoding, callback) {
           total += chunk.length;
-          if (total > maximo) return callback(new Error("El archivo de metadatos supera el tamaño permitido"));
+          if (total > maximo) {
+            return callback(new Error("El archivo de metadatos supera el tamaño permitido"));
+          }
           partes.push(Buffer.from(chunk));
           callback();
         },
@@ -63,12 +66,13 @@ class FtpService {
     });
   }
 
-  // para previsualizar: revisa el tamaño antes (alListo prepara las cabeceras) y despues manda el contenido
   vista(ruta, salida, maximo, alListo) {
     const origen = this._limpiarRuta(ruta);
     return this._usar(async (cliente) => {
       const tamano = await cliente.size(origen);
-      if (tamano > maximo) throw new ValidacionError("El archivo es demasiado grande para previsualizarlo");
+      if (tamano > maximo) {
+        throw new ValidacionError("El archivo es demasiado grande para previsualizarlo");
+      }
       alListo(tamano);
       await cliente.downloadTo(salida, origen);
     });
@@ -82,7 +86,9 @@ class FtpService {
   renombrar(ruta, nombre) {
     const origen = this._limpiarRuta(ruta);
     const nombreOriginal = path.posix.basename(origen);
-    if (!nombreOriginal) throw new ValidacionError("No se puede renombrar la raíz");
+    if (!nombreOriginal) {
+      throw new ValidacionError("No se puede renombrar la raíz");
+    }
 
     const nombreNuevo = this._limpiarNombre(nombre);
 
@@ -90,37 +96,60 @@ class FtpService {
       const carpeta = path.posix.dirname(origen);
       const archivos = await cliente.list(carpeta);
       const original = archivos.find((archivo) => archivo.name === nombreOriginal);
-      if (!original) throw new ValidacionError("El archivo o carpeta ya no existe");
+      if (!original) {
+        throw new ValidacionError("El archivo o carpeta ya no existe");
+      }
 
       const extension = original.isDirectory ? "" : path.posix.extname(nombreOriginal);
       const nombreDestino = nombreNuevo + extension;
       const destino = path.posix.join(carpeta, nombreDestino);
-      if (destino === origen) throw new ValidacionError("Ya tiene ese nombre");
+
+      if (destino === origen) {
+        throw new ValidacionError("Ya tiene ese nombre");
+      }
       if (archivos.some((archivo) => archivo.name === nombreDestino)) {
         throw new ValidacionError("Ya existe un archivo o carpeta con ese nombre");
       }
+
       return cliente.rename(origen, destino);
     });
   }
 
   borrar(ruta, esCarpeta) {
     const destino = this._limpiarRuta(ruta);
-    if (destino === "/") throw new ValidacionError("No se puede borrar la raíz");
-    return this._usar((cliente) => (esCarpeta ? cliente.removeDir(destino) : cliente.remove(destino)));
+    if (destino === "/") {
+      throw new ValidacionError("No se puede borrar la raíz");
+    }
+    return this._usar((cliente) =>
+      esCarpeta ? cliente.removeDir(destino) : cliente.remove(destino)
+    );
   }
 
   async _usar(accion) {
     const cliente = new ftp.Client(15000);
+
     try {
+      // El certificado de Azure se utiliza como CA de confianza.
+      // Si no se configura FTP_CA_FILE, Node conserva su almacén
+      // normal de certificados de confianza.
+      const secureOptions = this.config.caFile
+        ? { ca: fs.readFileSync(this.config.caFile) }
+        : undefined;
+
       await cliente.access({
         host: this.config.host,
         port: this.config.puerto,
         user: this.config.usuario,
         password: this.config.password,
         secure: this.config.secure,
+        secureOptions,
       });
+
       // Cada instancia queda confinada a su propia carpeta del FTP.
-      if (this.raiz !== "/") await cliente.ensureDir(this.raiz);
+      if (this.raiz !== "/") {
+        await cliente.ensureDir(this.raiz);
+      }
+
       return await accion(cliente);
     } catch (error) {
       if (error instanceof ErrorApp) throw error;
@@ -131,11 +160,13 @@ class FtpService {
   }
 
   _limpiarRuta(ruta = "/") {
-    if (CARACTERES_PROHIBIDOS.test(ruta)) throw new ValidacionError("Ruta no permitida");
-    // Las rutas recibidas son relativas a la raíz asignada a esta instancia.
-    // Aunque incluyan .. o comiencen con /, nunca pueden salir de esa carpeta.
+    if (CARACTERES_PROHIBIDOS.test(ruta)) {
+      throw new ValidacionError("Ruta no permitida");
+    }
+
     const relativa = path.posix.normalize("/" + String(ruta).replace(/^\/+/, ""));
     if (this.raiz === "/") return relativa;
+
     return path.posix.join(this.raiz, relativa.replace(/^\/+/, ""));
   }
 

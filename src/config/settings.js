@@ -1,3 +1,4 @@
+
 // settings.js - lee las variables del archivo .env y las junta en un solo objeto
 require("dotenv").config({ quiet: true });
 
@@ -22,20 +23,27 @@ module.exports = {
     usuario: process.env.FTP_USUARIO || "",
     password: process.env.FTP_PASSWORD || "",
     secure: process.env.FTP_SECURE === "true",
-    driveRoot: process.env.FTP_DRIVE_ROOT || "/Drive",
-    chatRoot: process.env.FTP_CHAT_ROOT || "/NetSuite/Chat",
-    logsRoot: process.env.FTP_LOGS_ROOT || "/NetSuite/Logs",
+    caFile: process.env.FTP_CA_FILE || "",
+    driveRoot: process.env.FTP_DRIVE_ROOT || "/files/Drive",
+    chatRoot: process.env.FTP_CHAT_ROOT || "/files/NetSuite/Chat",
+    logsRoot: process.env.FTP_LOGS_ROOT || "/files/NetSuite/Logs",
   },
   logs: {
-    persistir: process.env.LOGS_PERSISTIR !== "false", // guarda el historial en el FTP
-    zonaHoraria: process.env.LOGS_ZONA_HORARIA || "America/Hermosillo", // define en que dia cae cada evento
+    persistir: process.env.LOGS_PERSISTIR !== "false",
+    zonaHoraria: process.env.LOGS_ZONA_HORARIA || "America/Hermosillo",
     retencionDias: numero(process.env.LOGS_RETENCION_DIAS, 30),
   },
   correo: {
     usuario: usuarioCorreo,
     password: process.env.CORREO_PASSWORD || "",
-    smtp: { host: process.env.SMTP_HOST || "smtp.gmail.com", puerto: numero(process.env.SMTP_PORT, 587) },
-    imap: { host: process.env.IMAP_HOST || "imap.gmail.com", puerto: numero(process.env.IMAP_PORT, 993) },
+    smtp: {
+      host: process.env.SMTP_HOST || "smtp.gmail.com",
+      puerto: numero(process.env.SMTP_PORT, 587),
+    },
+    imap: {
+      host: process.env.IMAP_HOST || "imap.gmail.com",
+      puerto: numero(process.env.IMAP_PORT, 993),
+    },
     pop3: {
       host: process.env.POP3_HOST || "pop.gmail.com",
       puerto: numero(process.env.POP3_PORT, 995),
