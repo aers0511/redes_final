@@ -15,8 +15,9 @@ export function iniciarCamara() {
   });
 }
 
-export async function abrirCamara(callback, { titulo = "Tomar foto", boton = "Enviar foto" } = {}) {
+export async function abrirCamara(callback, { titulo = "Tomar foto", boton = "Enviar foto", circular = false } = {}) {
   alEnviar = callback;
+  $("#dlg-camara .camara").classList.toggle("circular", circular);
   $("#dlg-camara h3").textContent = titulo;
   $("#camara-enviar").textContent = boton;
   $("#camara-error").textContent = "";

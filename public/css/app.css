@@ -2413,6 +2413,13 @@ dialog.ancho {
   object-fit: cover;
 }
 
+.camara.circular {
+  aspect-ratio: 1;
+  width: min(300px, 100%);
+  margin-inline: auto;
+  border-radius: 50%;
+}
+
 /* ===================== llamadas ===================== */
 .llamada {
   position: fixed;

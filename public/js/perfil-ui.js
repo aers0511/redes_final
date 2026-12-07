@@ -35,15 +35,15 @@ export function montarSelectorAvatar(contenedor, obtenerNombre = () => "") {
   function panel() {
     if (pestana === "foto") {
       return el("div", { class: "avatar-acciones" },
-        el("button", { type: "button", class: "primario", onclick: () => abrirCamara(conFoto, { titulo: "Foto de perfil", boton: "Usar esta foto" }) }, "Tomar foto"),
+        el("button", { type: "button", class: "primario", onclick: () => abrirCamara(conFoto, { titulo: "Foto de perfil", boton: "Usar esta foto", circular: true }), "Tomar foto"),
         el("button", { type: "button", class: "secundario", onclick: () => galeria.click() }, "Elegir imagen"));
     }
     const opciones = pestana === "emoji"
       ? EMOJIS_PERFIL.map((e) => el("button", { type: "button", class: "opcion-avatar" + (avatar?.valor === e ? " elegido" : ""), "aria-label": e, onclick: () => aplicar({ tipo: "emoji", valor: e, tono }) }, e))
       : Object.entries(ICONOS).map(([id, rutas]) => {
-          const boton = el("button", { type: "button", class: "opcion-avatar" + (avatar?.valor === id ? " elegido" : ""), "aria-label": id, onclick: () => aplicar({ tipo: "icono", valor: id, tono }) }, crearAvatar("", { tipo: "icono", valor: id, tono }));
-          return boton;
-        });
+        const boton = el("button", { type: "button", class: "opcion-avatar" + (avatar?.valor === id ? " elegido" : ""), "aria-label": id, onclick: () => aplicar({ tipo: "icono", valor: id, tono }) }, crearAvatar("", { tipo: "icono", valor: id, tono }));
+        return boton;
+      });
     const colores = TONOS.map((t) => {
       const boton = el("button", { type: "button", class: "color" + (t === tono ? " elegido" : ""), "aria-label": `Color ${t}`, onclick: () => { tono = t; if (avatar && avatar.tipo !== "foto") aplicar({ ...avatar, tono }); else pintar(); } });
       boton.style.background = `hsl(${t} 55% 48%)`;
@@ -59,7 +59,7 @@ export function montarSelectorAvatar(contenedor, obtenerNombre = () => "") {
       crearAvatar(obtenerNombre() || "?", avatar, "grande"),
       el("div", { class: "segmentos" }, ...pestanas),
       panel(),
-      avatar ? el("button", { type: "button", class: "texto peligro", onclick: () => aplicar(null) }, "Quitar foto de perfil") : null,
+      avatar ? el("button", { type: "button", class: "texto peligro", onclick: () => aplicar(null) }, "Quitar foto de perfil") : "Sin foto de perfil",
       galeria
     );
   }
