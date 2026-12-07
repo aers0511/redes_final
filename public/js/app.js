@@ -150,7 +150,7 @@ async function arrancar() {
   $("#nombre-inicio-input").addEventListener("input", selectorInicio.repintar); // la inicial sigue lo que escribes
   iniciarCorreo();
   iniciarDrive();
-  iniciarChat();
+  try { iniciarChat(); } catch (error) { console.error(error); }
   iniciarLogs();
 
   $("#form-login").addEventListener("submit", iniciarSesion);

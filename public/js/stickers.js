@@ -43,6 +43,7 @@ async function prepararImagen(archivo) {
 export function iniciarStickers({ enviar }) {
   const panel = $("#chat-stickers");
   const entrada = $("#sticker-archivo");
+  if (!panel || !entrada || !$("#chat-sticker")) return { recargar: () => {} }; // HTML viejo en cache: no tumbar la app
   let cargado = false;
 
   async function pintar() {

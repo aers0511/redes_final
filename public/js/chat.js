@@ -61,7 +61,7 @@ export function iniciarChat() {
   });
   $("#chat-form").addEventListener("submit", enviar);
   $("#chat-salir").addEventListener("click", () => salirDelChat());
-  $("#chat-yo-movil").addEventListener("click", () => abrirPrefs("perfil"));
+  $("#chat-yo-movil")?.addEventListener("click", () => abrirPrefs("perfil"));
   $("#chat-borrar").addEventListener("click", borrarHistorial);
   document.addEventListener("visibilitychange", marcarChatVisible);
   $("#grupo-nuevo").addEventListener("click", abrirDialogoGrupo);
@@ -922,7 +922,7 @@ function mostrarSala() {
 function dibujarYo() {
   if (!nombre) return;
   $("#chat-yo").textContent = nombre;
-  $("#chat-yo-movil").replaceChildren(avatar(nombre), el("span", {}, nombre));
+  $("#chat-yo-movil")?.replaceChildren(avatar(nombre), el("span", {}, nombre));
   $("#chat-yo-avatar").replaceWith(avatarPropio());
 }
 

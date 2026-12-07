@@ -108,7 +108,7 @@ function crearAplicacion({ servirArchivos = false, persistirLogs = false } = {})
   });
 
   app.use("/api", rutas);
-  if (servirArchivos) app.use(express.static(path.join(__dirname, "..", "public")));
+  if (servirArchivos) app.use(express.static(path.join(__dirname, "..", "public"), { etag: true, setHeaders: (res) => res.setHeader("Cache-Control", "no-cache") })); // siempre revalida: así nadie mezcla HTML y JS de versiones distintas
   app.use(manejadorErrores);
   return { app, hub, almacenLogs };
 }
