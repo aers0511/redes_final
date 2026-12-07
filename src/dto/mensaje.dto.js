@@ -1,6 +1,6 @@
 // mensaje.dto.js - lo que viaja por el chat (solo guarda datos)
 class MensajeDTO {
-  constructor({ tipo, origen = "", destino = "", texto = "", usuarios = null, grupo = "", grupos = null, reanudada = false, adjunto = null, bloqueados = null, subtipo = "", id = "", medio = "", datos = null, avatar = null, perfiles = null, mensajeId = "", estadoLectura = "" }) {
+  constructor({ tipo, origen = "", destino = "", texto = "", usuarios = null, grupo = "", grupos = null, reanudada = false, adjunto = null, bloqueados = null, subtipo = "", id = "", medio = "", datos = null, avatar = null, perfiles = null, mensajeId = "", estadoLectura = "", sticker = "" }) {
     // publico, privado, grupo, sistema, usuarios, grupos, bienvenida, error,
     // escribiendo, adios, bloqueados, llamada, perfil, perfiles
     this.tipo = tipo;
@@ -21,6 +21,7 @@ class MensajeDTO {
     this.perfiles = perfiles;     // perfiles: { nombre: avatar } de todos los conectados
     this.mensajeId = mensajeId;   // identificador estable para recibos de lectura
     this.estadoLectura = estadoLectura;
+    this.sticker = sticker;       // referencia de un sticker compartido (si el mensaje es un sticker)
     this.hora = new Date().toTimeString().slice(0, 8);
   }
 

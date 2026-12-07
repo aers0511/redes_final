@@ -698,3 +698,43 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: man
   .tabs { width: 100%; }
   .prefs-cuerpo { max-height: 50vh; }
 }
+
+/* ===================== stickers y reacciones ===================== */
+.stickers { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; padding: 8px; max-height: 220px; overflow-y: auto; border: 1px solid var(--linea); border-radius: 12px; background: var(--superficie); box-shadow: var(--sombra); }
+.stickers[hidden] { display: none; }
+.stickers .vacio { grid-column: 1 / -1; margin: 0; }
+.sticker-opcion, .sticker-nuevo { aspect-ratio: 1; padding: 4px; border-radius: 10px; background: var(--superficie-2); display: grid; place-items: center; }
+.sticker-nuevo { font-size: 30px; color: var(--acento); border: 2px dashed var(--linea); }
+.sticker-opcion:hover, .sticker-nuevo:hover { background: var(--seleccion); }
+.sticker-opcion img { width: 100%; height: 100%; object-fit: contain; }
+.burbuja.con-sticker { background: none; border: 0; box-shadow: none; padding: 0 0 4px; color: inherit; }
+.burbuja.con-sticker.mio { background: none; color: inherit; }
+.burbuja.con-sticker .quien { padding-left: 4px; }
+.sticker-msg { display: block; width: 160px; max-width: 100%; height: auto; max-height: 160px; object-fit: contain; }
+.burbuja { position: relative; }
+.reacciones { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.reaccion { display: inline-flex; align-items: center; gap: 3px; padding: 1px 8px; min-height: 26px; border-radius: 980px; font-size: 14px; line-height: 1; background: var(--superficie); color: var(--texto); border: 1px solid var(--linea); }
+.reaccion small { font-size: 12px; color: var(--suave); }
+.reaccion.mia { border-color: var(--acento); background: var(--seleccion); }
+.reaccionar { position: absolute; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; padding: 0; border-radius: 50%; font-size: 16px; line-height: 1; background: var(--superficie); color: var(--suave); border: 1px solid var(--linea); opacity: 0; }
+.burbuja:not(.mio) .reaccionar { left: 100%; margin-left: 4px; }
+.burbuja.mio .reaccionar { right: 100%; margin-right: 4px; }
+.burbuja:hover .reaccionar, .reaccionar:focus-visible, .reaccionar[aria-expanded="true"] { opacity: 1; }
+@media (pointer: coarse), (max-width: 760px) {
+  .reaccionar { opacity: 0.85; width: 28px; height: 28px; }
+  .burbuja:not(.mio) .reaccionar { left: auto; right: -6px; top: -10px; transform: none; margin: 0; }
+  .burbuja.mio .reaccionar { right: auto; left: -6px; top: -10px; transform: none; margin: 0; }
+}
+.selector-reaccion { margin-top: 6px; padding: 4px; border-radius: 14px; background: var(--superficie); color: var(--texto); border: 1px solid var(--linea); box-shadow: var(--sombra); }
+.selector-reaccion-rapidas, .selector-reaccion-todos { display: flex; flex-wrap: wrap; gap: 2px; }
+.selector-reaccion-todos { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--linea); max-height: 120px; overflow-y: auto; }
+.selector-reaccion-todos[hidden] { display: none; }
+.selector-reaccion button { background: none; min-width: 36px; min-height: 36px; padding: 2px 4px; font-size: 20px; line-height: 1; border-radius: 8px; color: inherit; }
+.selector-reaccion button:hover { background: var(--seleccion); }
+.fila-nombre { display: flex; gap: 8px; }
+.fila-nombre input { flex: 1; min-width: 0; }
+.yo-movil { display: none; }
+@media (max-width: 760px) {
+  .yo-movil { display: flex; order: -1; }
+  .yo-movil .avatar { width: 24px; height: 24px; font-size: 12px; }
+}

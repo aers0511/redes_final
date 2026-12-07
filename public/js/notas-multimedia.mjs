@@ -70,48 +70,6 @@ export async function crearFormaOnda(blob) {
   }
 }
 
-export async function convertirFotoWebp(archivo) {
-  if (archivo.type === "image/gif") return archivo;
-  if (!archivo.type.startsWith("image/")) throw new Error("El archivo seleccionado no es una imagen.");
-
-  let url;
-  try {
-    url = URL.createObjectURL(archivo);
-    const imagen = new Image();
-    imagen.src = url;
-    await imagen.decode();
-
-    const ancho = imagen.naturalWidth;
-    const alto = imagen.naturalHeight;
-    if (!ancho || !alto) throw new Error("No se pudo leer la imagen.");
-
-    const lienzo = document.createElement("canvas");
-    lienzo.width = ancho;
-    lienzo.height = alto;
-    const contexto = lienzo.getContext("2d");
-    if (!contexto) throw new Error("El navegador no pudo preparar la imagen.");
-    contexto.drawImage(imagen, 0, 0, ancho, alto);
-
-    const blob = await new Promise((resolve, reject) => {
-      lienzo.toBlob((resultado) => {
-        if (!resultado || resultado.type !== "image/webp") {
-          reject(new Error("Este navegador no pudo convertir la foto a WebP; no se envió en otro formato."));
-          return;
-        }
-        resolve(resultado);
-      }, "image/webp", 0.82);
-    });
-
-    const nombreBase = archivo.name.replace(/\.[^.]+$/, "") || "foto";
-    return new File([blob], `${nombreBase}.webp`, { type: "image/webp", lastModified: Date.now() });
-  } catch (error) {
-    if (error instanceof Error && /no se envió en otro formato/i.test(error.message)) throw error;
-    throw new Error("No se pudo procesar la foto para enviarla como WebP.", { cause: error });
-  } finally {
-    if (url) URL.revokeObjectURL(url);
-  }
-}
-
 export async function crearMiniaturaVideo(blob) {
   if (!blob?.type.startsWith("video/")) throw new Error("No se pudo preparar la miniatura del video.");
 
@@ -151,12 +109,12 @@ export async function crearMiniaturaVideo(blob) {
     };
     const codificar = (calidad) => new Promise((resolve, reject) => {
       lienzo.toBlob((resultado) => {
-        if (!resultado || resultado.type !== "image/webp") {
-          reject(new Error("El navegador no pudo crear una miniatura WebP."));
+        if (!resultado) {
+          reject(new Error("El navegador no pudo crear la miniatura."));
           return;
         }
         resolve(resultado);
-      }, "image/webp", calidad);
+      }, "image/jpeg", calidad);
     });
 
     dibujar();
@@ -171,7 +129,7 @@ export async function crearMiniaturaVideo(blob) {
 
     const bytes = new Uint8Array(await miniatura.arrayBuffer());
     const binario = String.fromCharCode(...bytes);
-    return `data:image/webp;base64,${btoa(binario)}`;
+    return `data:image/jpeg;base64,${btoa(binario)}`;
   } catch (error) {
     throw new Error("No se pudo crear la miniatura del video.", { cause: error });
   } finally {

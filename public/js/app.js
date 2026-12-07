@@ -156,6 +156,7 @@ async function arrancar() {
   $("#form-login").addEventListener("submit", iniciarSesion);
   $("#form-nombre-inicio").addEventListener("submit", entrarConNombreInicial);
   $("#salir").addEventListener("click", cerrarSesion);
+  document.addEventListener("cerrar-sesion", cerrarSesion);
   document.querySelectorAll(".menu-item").forEach((b) => b.addEventListener("click", () => cambiarVista(b.dataset.vista)));
   document.querySelectorAll("[data-cerrar]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
   document.addEventListener("sesion-expirada", mostrarLogin);

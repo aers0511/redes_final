@@ -3,7 +3,6 @@ import { File } from "node:buffer";
 import { test } from "node:test";
 import {
   crearGrabacion,
-  convertirFotoWebp,
   calcularFormaOnda,
   crearFormaOnda,
   crearMiniaturaVideo,
@@ -149,75 +148,7 @@ test("decodifica el audio para obtener picos y cierra AudioContext", async (t) =
   assert.equal(contextoCerrado, true);
 });
 
-test("convierte fotos estáticas a WebP con calidad 0.82 y conserva sus dimensiones", async (t) => {
-  let argumentos;
-  let dibujada = false;
-  let urlRevocada = "";
-  const restaurarImagen = reemplazarGlobal("Image", class {
-    naturalWidth = 1280;
-    naturalHeight = 720;
-    decode() { return Promise.resolve(); }
-    set src(valor) { this.url = valor; }
-  });
-  const restaurarDocumento = reemplazarGlobal("document", {
-    createElement: (nombre) => {
-      assert.equal(nombre, "canvas");
-      return {
-        getContext: () => ({ drawImage: () => { dibujada = true; } }),
-        toBlob(callback, tipo, calidad) {
-          argumentos = { tipo, calidad, ancho: this.width, alto: this.height };
-          callback(new Blob(["webp"], { type: "image/webp" }));
-        },
-      };
-    },
-  });
-  reemplazarUrl(t, {
-    createObjectURL: () => "blob:foto",
-    revokeObjectURL: (url) => { urlRevocada = url; },
-  });
-  t.after(restaurarDocumento);
-  t.after(restaurarImagen);
-  const archivo = new File(["jpeg"], "foto.jpg", { type: "image/jpeg" });
-
-  const resultado = await convertirFotoWebp(archivo);
-
-  assert.equal(resultado.type, "image/webp");
-  assert.equal(resultado.name, "foto.webp");
-  assert.equal(argumentos.tipo, "image/webp");
-  assert.equal(argumentos.calidad, 0.82);
-  assert.equal(argumentos.ancho, 1280);
-  assert.equal(argumentos.alto, 720);
-  assert.equal(dibujada, true);
-  assert.equal(urlRevocada, "blob:foto");
-});
-
-test("conserva los GIF animados sin convertirlos", async () => {
-  const gif = new File(["gif"], "animacion.gif", { type: "image/gif" });
-  assert.equal(await convertirFotoWebp(gif), gif);
-});
-
-test("no envía una foto original si el navegador no produce WebP", async (t) => {
-  const restaurarImagen = reemplazarGlobal("Image", class {
-    naturalWidth = 1;
-    naturalHeight = 1;
-    decode() { return Promise.resolve(); }
-    set src(_valor) {}
-  });
-  const restaurarDocumento = reemplazarGlobal("document", {
-    createElement: () => ({
-      getContext: () => ({ drawImage() {} }),
-      toBlob: (callback) => callback(new Blob(["png"], { type: "image/png" })),
-    }),
-  });
-  reemplazarUrl(t, { createObjectURL: () => "blob:foto", revokeObjectURL() {} });
-  t.after(restaurarDocumento);
-  t.after(restaurarImagen);
-  const archivo = new File(["jpeg"], "foto.jpg", { type: "image/jpeg" });
-
-  await assert.rejects(convertirFotoWebp(archivo), /no se envió en otro formato/i);
-});
-
-test("genera una miniatura WebP pequeña para el video y libera su URL temporal", async (t) => {
+test("genera una miniatura JPEG pequeña para el video y libera su URL temporal", async (t) => {
   let dibujado = false;
   let dimensiones;
   let urlRevocada = "";
@@ -241,7 +172,7 @@ test("genera una miniatura WebP pequeña para el video y libera su URL temporal"
         getContext: () => ({ drawImage: () => { dibujado = true; } }),
         toBlob(callback, tipo, calidad) {
           dimensiones = { ancho: this.width, alto: this.height, tipo, calidad };
-          callback(new Blob(["miniatura"], { type: "image/webp" }));
+          callback(new Blob(["miniatura"], { type: "image/jpeg" }));
         },
       };
     },
@@ -254,8 +185,8 @@ test("genera una miniatura WebP pequeña para el video y libera su URL temporal"
 
   const miniatura = await crearMiniaturaVideo(new Blob(["video"], { type: "video/webm" }));
 
-  assert.match(miniatura, /^data:image\/webp;base64,/);
-  assert.deepEqual(dimensiones, { ancho: 240, alto: 135, tipo: "image/webp", calidad: 0.6 });
+  assert.match(miniatura, /^data:image\/jpeg;base64,/);
+  assert.deepEqual(dimensiones, { ancho: 240, alto: 135, tipo: "image/jpeg", calidad: 0.6 });
   assert.equal(dibujado, true);
   assert.equal(urlRevocada, "blob:video");
 });

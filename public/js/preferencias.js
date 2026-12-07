@@ -149,7 +149,17 @@ function pintar() {
   const cuerpo = $("#prefs-cuerpo");
   if (seccion === "perfil") {
     const caja = el("div", { class: "selector-avatar" });
-    cuerpo.replaceChildren(el("p", { class: "suave" }, "Así te ven los demás en el chat y en las llamadas."), caja);
+    const actual = leer("ns:chat")?.nombre ?? "";
+    const campoNombre = el("input", { type: "text", value: actual, minlength: "2", maxlength: "20", autocomplete: "nickname", "aria-label": "Tu nombre" });
+    const formNombre = el("form", { class: "campo-pref" },
+      el("span", { class: "etiqueta-pref" }, "Nombre"),
+      el("div", { class: "fila-nombre" }, campoNombre, el("button", { type: "submit", class: "primario" }, "Cambiar")));
+    formNombre.addEventListener("submit", (e) => {
+      e.preventDefault();
+      document.dispatchEvent(new CustomEvent("renombrar", { detail: { nombre: campoNombre.value } }));
+    });
+    const cerrar = el("button", { type: "button", class: "secundario peligro", onclick: () => { $("#dlg-prefs").close(); document.dispatchEvent(new Event("cerrar-sesion")); } }, "Cerrar sesión");
+    cuerpo.replaceChildren(el("p", { class: "suave" }, "Así te ven los demás en el chat y en las llamadas."), caja, ...(actual ? [formNombre] : []), cerrar);
     selectorPerfil = montarSelectorAvatar(caja, () => leer("ns:chat")?.nombre ?? "");
     return;
   }

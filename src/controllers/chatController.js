@@ -1,11 +1,13 @@
 // Controlador de adjuntos del chat. Los binarios y metadatos viven en el FTP compartido con Drive.
 const { ValidacionError } = require("../domain/excepciones");
 const { nombreUtf8 } = require("./base");
+const AlmacenStickers = require("../services/chat/almacenStickers");
 
 class ChatController {
-  constructor(hub, ftp = null) {
+  constructor(hub, ftp = null, stickers = new AlmacenStickers()) {
     this.hub = hub;
     this.ftp = ftp;
+    this.stickers = stickers;
   }
 
   estado = async () => ({ usuarios: this.hub.usuarios() });
@@ -74,6 +76,24 @@ class ChatController {
 
     res.setHeader("Content-Length", archivo.tamano);
     await this.ftp.descargar(archivo.ruta, res);
+  };
+
+  listarStickers = async () => ({ stickers: await this.stickers.listar() });
+
+  subirSticker = async (req) => {
+    if (!req.file) throw new ValidacionError("No se recibió ninguna imagen");
+    return this.stickers.guardar(req.file.buffer);
+  };
+
+  verSticker = async (req, res) => {
+    const sticker = this.stickers.obtener(req.params.id);
+    if (!sticker) throw new ValidacionError("El sticker no existe");
+    res.setHeader("Content-Type", AlmacenStickers.mimeDe(req.params.id));
+    res.setHeader("Content-Security-Policy", "sandbox");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
+    if (sticker.buffer) { res.setHeader("Content-Length", sticker.buffer.length); return res.end(sticker.buffer); }
+    await this.ftp.descargar(sticker.ruta, res);
   };
 
   revocarReferencia = async (req) => {

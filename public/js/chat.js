@@ -10,8 +10,9 @@ import { leer, guardar, borrar } from "./almacen.js";
 import { crearAvatar } from "./avatar.js";
 import { montarSelectorAvatar, perfilGuardado } from "./perfil-ui.js";
 import { abrirPrefs } from "./preferencias.js";
-import { crearGrabacion, convertirFotoWebp, calcularFormaOnda, crearFormaOnda, crearMiniaturaVideo, DURACION_MAXIMA_AUDIO_MS, DURACION_MAXIMA_VIDEO_MS } from "./notas-multimedia.mjs";
+import { crearGrabacion, calcularFormaOnda, crearFormaOnda, crearMiniaturaVideo, DURACION_MAXIMA_AUDIO_MS, DURACION_MAXIMA_VIDEO_MS } from "./notas-multimedia.mjs";
 import { aplicarEstadoLectura, mensajesPorLeer } from "./recibos-chat.mjs";
+import { iniciarStickers, urlSticker } from "./stickers.js";
 
 const $ = (s) => document.querySelector(s);
 const CLAVE_GUARDADO = "ns:chat";
@@ -60,6 +61,7 @@ export function iniciarChat() {
   });
   $("#chat-form").addEventListener("submit", enviar);
   $("#chat-salir").addEventListener("click", () => salirDelChat());
+  $("#chat-yo-movil").addEventListener("click", () => abrirPrefs("perfil"));
   $("#chat-borrar").addEventListener("click", borrarHistorial);
   document.addEventListener("visibilitychange", marcarChatVisible);
   $("#grupo-nuevo").addEventListener("click", abrirDialogoGrupo);
@@ -81,6 +83,9 @@ export function iniciarChat() {
   $("#chat-grabacion-cancelar").addEventListener("click", cancelarGrabacionActiva);
   $("#chat-emoji").addEventListener("click", () => { $("#chat-emojis").hidden = !$("#chat-emojis").hidden; });
   $("#chat-emojis").replaceChildren(...EMOJIS.map((e) => el("button", { type: "button", onclick: () => insertarEmoji(e) }, e)));
+  iniciarStickers({ enviar: enviarSticker });
+  // perfil (en Personalizar): cambiar de nombre
+  document.addEventListener("renombrar", (e) => { void renombrar(e.detail.nombre); });
   // llamadas, bloqueos, sonido, despedida
   $("#llamar-voz").addEventListener("click", () => llamar(destino.slice(2), "voz"));
   $("#llamar-video").addEventListener("click", () => llamar(destino.slice(2), "video"));
@@ -284,6 +289,9 @@ function recibir(msg) {
     case "llamada":
       procesarLlamada(msg);
       break;
+    case "reaccion":
+      alReaccionar(msg);
+      break;
     case "estado_lectura":
       if (aplicarEstadoLectura(historial, msg.mensajeId, msg.estadoLectura, nombre)) {
         actualizarBurbuja(msg.mensajeId);
@@ -310,6 +318,7 @@ function recibir(msg) {
         grupo: msg.grupo,
         hora: hora(msg),
         adjunto: msg.adjunto,
+        sticker: msg.sticker || undefined,
         mensajeId: msg.mensajeId,
         ...(msg.origen === nombre ? { estadoLectura: msg.estadoLectura } : {}),
       } });
@@ -626,7 +635,6 @@ async function enviarArchivo(archivo, destinoEsperado = destino, datosAdjunto = 
     return false;
   }
   try {
-    if (archivo.type.startsWith("image/")) archivo = await convertirFotoWebp(archivo);
     if (archivo.size > 8 * 1024 * 1024) {
       avisar("El archivo supera 8 MB", true);
       return false;
@@ -651,6 +659,92 @@ async function enviarArchivo(archivo, destinoEsperado = destino, datosAdjunto = 
     avisar(error.message, true);
     return false;
   }
+}
+
+async function enviarSticker(id) {
+  if (privadoBloqueado() || ws?.readyState !== WebSocket.OPEN) {
+    avisar("No se puede enviar mientras esta conversación está desconectada o bloqueada.", true);
+    return;
+  }
+  ws.send(JSON.stringify(datosDeDestino({ sticker: id })));
+}
+
+/* ---------- reacciones con emoji ---------- */
+
+const REACCIONES_RAPIDAS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+
+function buscarMensaje(mensajeId) {
+  for (const [clave, lista] of historial) {
+    const entrada = lista.find((item) => item.msg?.mensajeId === mensajeId);
+    if (entrada) return { clave, entrada };
+  }
+  return null;
+}
+
+// msg.origen reacciona con msg.texto (vacio = quito su reaccion)
+function alReaccionar(msg) {
+  const encontrado = buscarMensaje(msg.mensajeId);
+  if (!encontrado) return;
+  const { clave, entrada } = encontrado;
+  const reacciones = { ...(entrada.msg.reacciones ?? {}) };
+  if (msg.texto) reacciones[msg.origen] = msg.texto; else delete reacciones[msg.origen];
+  entrada.msg.reacciones = reacciones;
+  if (clave === destino) {
+    const nodo = [...$("#chat-mensajes").children].find((item) => item.dataset.mensajeId === msg.mensajeId);
+    if (nodo) nodo.replaceWith(crearNodo(entrada));
+  }
+  guardarPronto();
+}
+
+function reaccionar(msg, emoji) {
+  if (ws?.readyState !== WebSocket.OPEN) { avisar("No hay conexión con el chat.", true); return; }
+  const actual = msg.reacciones?.[nombre];
+  ws.send(JSON.stringify({ tipo: "reaccion", mensajeId: msg.mensajeId, emoji: actual === emoji ? "" : emoji }));
+}
+
+function crearReacciones(msg) {
+  const grupos = new Map(); // emoji -> [nombres]
+  for (const [quien, emoji] of Object.entries(msg.reacciones ?? {})) grupos.set(emoji, [...(grupos.get(emoji) ?? []), quien]);
+  if (!grupos.size) return null;
+  return el("div", { class: "reacciones" }, ...[...grupos].map(([emoji, quienes]) =>
+    el("button", {
+      type: "button",
+      class: "reaccion" + (quienes.includes(nombre) ? " mia" : ""),
+      title: quienes.join(", "),
+      "aria-label": `${emoji} de ${quienes.join(", ")}`,
+      onclick: () => reaccionar(msg, emoji),
+    }, emoji, quienes.length > 1 ? el("small", {}, String(quienes.length)) : null)));
+}
+
+function crearBotonReaccionar(msg) {
+  const boton = el("button", { type: "button", class: "reaccionar", title: "Reaccionar", "aria-label": "Reaccionar al mensaje", "aria-expanded": "false" }, "☺");
+  boton.addEventListener("click", (evento) => {
+    evento.stopPropagation();
+    const burbuja = boton.closest(".burbuja");
+    const abierto = burbuja.querySelector(":scope > .selector-reaccion");
+    if (abierto) { abierto.remove(); boton.setAttribute("aria-expanded", "false"); return; }
+    const elegir = (emoji) => { reaccionar(msg, emoji); };
+    const todos = el("div", { class: "selector-reaccion-todos", hidden: true }, ...EMOJIS.map((e) => el("button", { type: "button", onclick: () => elegir(e) }, e)));
+    const selector = el("div", { class: "selector-reaccion" },
+      el("div", { class: "selector-reaccion-rapidas" },
+        ...REACCIONES_RAPIDAS.map((e) => el("button", { type: "button", onclick: () => elegir(e) }, e)),
+        el("button", { type: "button", "aria-label": "Más emojis", onclick: () => { todos.hidden = !todos.hidden; } }, "＋")),
+      todos);
+    burbuja.append(selector);
+    boton.setAttribute("aria-expanded", "true");
+  });
+  return boton;
+}
+
+// renombrar = salir del chat y volver a entrar con el nombre nuevo (conserva la foto de perfil)
+async function renombrar(nuevo) {
+  nuevo = String(nuevo ?? "").trim();
+  if (nuevo.length < 2 || nuevo === nombre) return;
+  if (!confirm("Al cambiar de nombre se borra el historial guardado en este navegador. ¿Continuar?")) return;
+  await salirDelChat(false);
+  $("#chat-nombre").value = nuevo;
+  document.querySelector("#dlg-prefs")?.close();
+  $("#chat-entrada").requestSubmit();
 }
 
 function insertarEmoji(emoji) {
@@ -828,6 +922,7 @@ function mostrarSala() {
 function dibujarYo() {
   if (!nombre) return;
   $("#chat-yo").textContent = nombre;
+  $("#chat-yo-movil").replaceChildren(avatar(nombre), el("span", {}, nombre));
   $("#chat-yo-avatar").replaceWith(avatarPropio());
 }
 
@@ -890,7 +985,7 @@ function dibujarCabecera() {
   $("#llamar-voz").hidden = !puedeLlamar;
   $("#llamar-video").hidden = !puedeLlamar;
   const bloqueado = privadoBloqueado();
-  for (const id of ["#chat-texto", "#chat-adjuntar", "#chat-camara", "#chat-nota-voz", "#chat-nota-video", "#chat-emoji", "#chat-form button[type=submit]"]) $(id).disabled = bloqueado;
+  for (const id of ["#chat-texto", "#chat-adjuntar", "#chat-camara", "#chat-nota-voz", "#chat-nota-video", "#chat-emoji", "#chat-sticker", "#chat-form button[type=submit]"]) $(id).disabled = bloqueado;
   $("#chat-multimedia-trigger").setAttribute("aria-disabled", String(bloqueado));
   if (bloqueado) { $("#chat-texto").placeholder = yoBloquee ? `Bloqueaste a ${privado}` : `${privado} está desconectado`; pintarEscribiendo(); return; }
   pintarEscribiendo();
@@ -944,11 +1039,14 @@ function crearNodo(entrada) {
       msg.hora ? el("div", { class: "hora" }, msg.hora) : null,
       estadoLectura)
     : null;
-  const nodo = el("div", { class: `burbuja ${mio ? "mio" : ""} ${msg.tipo === "privado" ? "privado" : ""}`.trim() },
+  const nodo = el("div", { class: `burbuja ${mio ? "mio" : ""} ${msg.tipo === "privado" ? "privado" : ""} ${msg.sticker ? "con-sticker" : ""}`.replace(/\s+/g, " ").trim() },
     mostrarQuien ? el("div", { class: "quien", style: `--tono:${tono(msg.origen)}` }, avatar(msg.origen), msg.origen) : null,
     msg.adjunto ? crearAdjunto(msg.adjunto, msg.origen) : null,
+    msg.sticker ? crearSticker(msg.sticker) : null,
     msg.texto ? el("div", { class: "texto-msg" }, msg.texto) : null,
-    pie
+    pie,
+    crearReacciones(msg),
+    msg.mensajeId ? crearBotonReaccionar(msg) : null
   );
   if (msg.mensajeId) nodo.dataset.mensajeId = msg.mensajeId;
   return nodo;
@@ -1104,6 +1202,12 @@ function crearAdjunto(a, quien) {
   return el("a", { class: "adjunto-archivo", href: `${url}?descargar=1`, download: a.nombre },
     el("span", { class: "adjunto-icono", "aria-hidden": "true" }, "📄"),
     el("span", { class: "adjunto-datos" }, el("strong", {}, a.nombre), el("small", {}, formatoTamano(a.tamano))));
+}
+
+function crearSticker(id) {
+  const img = el("img", { class: "sticker-msg", src: urlSticker(id), alt: "Sticker", loading: "lazy" });
+  img.addEventListener("error", () => img.replaceWith(el("div", { class: "adjunto-caduco" }, "Sticker no disponible")));
+  return img;
 }
 
 function tono(texto) {

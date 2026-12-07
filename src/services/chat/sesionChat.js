@@ -7,9 +7,11 @@ const { validarAvatar } = require("../../domain/perfil");
 const { ValidacionError } = require("../../domain/excepciones");
 
 const MAX_TEXTO = 500;
+const STICKER_VALIDO = /^[a-f0-9]{24}\.(png|jpg|gif|webp)$/;
+const EMOJI_REACCION = /^(?=.*\p{Extended_Pictographic}).{1,12}$/u;
 const MAX_MINIATURA_CHARS = 17 * 1024;
 const NUMERO_BARRAS_ONDA = 48;
-const MINIATURA_WEBP = /^data:image\/webp;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=|[A-Za-z0-9+/]{4})$/;
+const MINIATURA_WEBP = /^data:image\/(?:webp|jpeg|png);base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=|[A-Za-z0-9+/]{4})$/;
 
 class SesionChat {
   constructor(hub, canal) {
@@ -48,6 +50,7 @@ class SesionChat {
     this.hub.enviarGruposA(nombre); // grupos a los que ya pertenecia (si se reconecta)
     this.hub.enviarBloqueadosA(nombre);
     this.hub.enviarEstadosLecturaA(nombre);
+    this.hub.enviarReaccionesA(nombre);
   }
 
   // un avatar mal formado no debe impedir entrar: simplemente se ignora
@@ -74,6 +77,11 @@ class SesionChat {
           throw new ValidacionError("La lista de mensajes leídos no es válida (máximo 200)");
         }
         return this.hub.marcarLeidos(this.nombre, datos.mensajes);
+      case "reaccion": {
+        const emoji = String(datos.emoji ?? "");
+        if (emoji && !EMOJI_REACCION.test(emoji)) throw new ValidacionError("Reacción no válida");
+        return this.hub.reaccionar(this.nombre, String(datos.mensajeId ?? ""), emoji);
+      }
       case "adios":
         this.hub.despedir(this.nombre);
         return this._log("Despedida", "se despidió del chat");
@@ -126,19 +134,21 @@ class SesionChat {
       }
       adjunto = { ...adjunto, duracionMs };
     }
+    const sticker = datos.sticker === undefined ? "" : String(datos.sticker);
+    if (sticker && !STICKER_VALIDO.test(sticker)) throw new ValidacionError("Sticker no válido");
     const texto = String(datos.texto ?? "").trim();
-    if (!texto && !adjunto) return;
+    if (!texto && !adjunto && !sticker) return;
     if (texto.length > MAX_TEXTO) throw new ValidacionError(`Máximo ${MAX_TEXTO} caracteres`);
-    const extra = adjunto ? ` · adjunto ${adjunto.nombre}` : "";
+    const extra = adjunto ? ` · adjunto ${adjunto.nombre}` : sticker ? " · sticker" : "";
 
     if (datos.tipo === "grupo") {
-      this.hub.mensajeGrupo(this.nombre, datos.grupo, texto, adjunto);
+      this.hub.mensajeGrupo(this.nombre, datos.grupo, texto, adjunto, sticker);
       this._log("Mensaje de grupo", `grupo ${datos.grupo}${extra}`);
     } else if (datos.tipo === "privado") {
-      this.hub.privado(this.nombre, String(datos.destino ?? ""), texto, adjunto);
+      this.hub.privado(this.nombre, String(datos.destino ?? ""), texto, adjunto, sticker);
       this._log("Mensaje privado", `a ${datos.destino}${extra}`);
     } else {
-      this.hub.publico(this.nombre, texto, adjunto); // "publico" y "texto" (nc) llegan aqui
+      this.hub.publico(this.nombre, texto, adjunto, sticker); // "publico" y "texto" (nc) llegan aqui
       this._log("Mensaje público", extra.slice(3));
     }
   }

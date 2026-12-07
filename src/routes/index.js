@@ -38,6 +38,9 @@ function crearRutas({ authController, correoController, driveController, chatCon
 
   router.get("/chat/estado", manejar(chatController.estado));
   router.post("/chat/archivo", subidaChat.single("archivo"), manejar(chatController.subirArchivo));
+  router.get("/chat/stickers", manejar(chatController.listarStickers));
+  router.post("/chat/stickers", subidaChat.single("archivo"), manejar(chatController.subirSticker));
+  router.get("/chat/stickers/:id", manejar(chatController.verSticker));
   router.get("/chat/archivo/:id", manejar(chatController.descargarArchivo));
   router.delete("/chat/archivo/:id/referencia/:referencia", manejar(chatController.revocarReferencia));
 

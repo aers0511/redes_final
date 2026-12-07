@@ -76,22 +76,22 @@ class ChatHub {
   }
 
   // ---- mensajes ----
-  publico(origen, texto, adjunto = null) {
+  publico(origen, texto, adjunto = null, sticker = "") {
     const destinatarios = [...this.conectados.values()]
       .filter(({ nombre }) => clave(nombre) !== clave(origen) && !this._hayBloqueo(origen, nombre))
       .map(({ nombre }) => nombre);
-    const dto = this._registrarRecibo(new MensajeDTO({ tipo: "publico", origen, texto, adjunto }), "publico", destinatarios);
+    const dto = this._registrarRecibo(new MensajeDTO({ tipo: "publico", origen, texto, adjunto, sticker }), "publico", destinatarios);
     this._difundir(dto, origen);
   }
 
-  privado(origen, destino, texto, adjunto = null) {
+  privado(origen, destino, texto, adjunto = null, sticker = "") {
     const receptor = this.conectados.get(clave(destino));
     if (!receptor) throw new ValidacionError(`${destino} no está conectado`);
     this._validarContacto(origen, receptor.nombre);
 
     const destinatarios = clave(receptor.nombre) === clave(origen) ? [] : [receptor.nombre];
     const dto = this._registrarRecibo(
-      new MensajeDTO({ tipo: "privado", origen, destino: receptor.nombre, texto, adjunto }),
+      new MensajeDTO({ tipo: "privado", origen, destino: receptor.nombre, texto, adjunto, sticker }),
       `u:${[clave(origen), clave(receptor.nombre)].sort().join(":")}`,
       destinatarios,
     );
@@ -157,13 +157,13 @@ class ChatHub {
     this._difundirGrupo(grupo, MensajeDTO.sistema(`${creador} creó el grupo "${titulo}"`, grupo.id));
   }
 
-  mensajeGrupo(origen, id, texto, adjunto = null) {
+  mensajeGrupo(origen, id, texto, adjunto = null, sticker = "") {
     const grupo = this._grupoDe(origen, id);
     const destinatarios = grupo.miembros
       .filter((miembro) => clave(miembro) !== clave(origen) &&
         this.conectados.has(clave(miembro)) && !this._hayBloqueo(origen, miembro));
     const dto = this._registrarRecibo(
-      new MensajeDTO({ tipo: "grupo", origen, grupo: id, texto, adjunto }),
+      new MensajeDTO({ tipo: "grupo", origen, grupo: id, texto, adjunto, sticker }),
       `g:${id}`,
       destinatarios,
     );
@@ -235,6 +235,11 @@ class ChatHub {
       esperados: new Set(destinatarios.map(clave)),
       leidos: new Set(),
       estadoLectura: "pendiente",
+      tipo: dto.tipo,
+      destino: dto.destino,
+      grupo: dto.grupo,
+      participantes: new Set([clave(dto.origen), ...destinatarios.map(clave)]), // quienes pueden reaccionar
+      reacciones: new Map(), // quien (minusculas) -> { nombre, emoji }
     };
     this.recibos.set(mensajeId, recibo);
     if (!this.recibosPorConversacion.has(conversacion)) this.recibosPorConversacion.set(conversacion, []);
@@ -264,6 +269,45 @@ class ChatHub {
       mensajeId: recibo.mensajeId,
       estadoLectura: recibo.estadoLectura,
     }));
+  }
+
+  // ---- reacciones con emoji (una por persona y mensaje; emoji vacio = quitarla) ----
+  reaccionar(nombre, mensajeId, emoji) {
+    const recibo = this.recibos.get(mensajeId);
+    if (!recibo) throw new ValidacionError("El mensaje ya no está disponible para reaccionar");
+    const quien = clave(nombre);
+    if (!recibo.participantes.has(quien)) throw new ValidacionError("No puedes reaccionar a este mensaje");
+    if (emoji) recibo.reacciones.set(quien, { nombre, emoji }); else recibo.reacciones.delete(quien);
+
+    const dto = this._dtoReaccion(nombre, mensajeId, emoji);
+    if (recibo.tipo === "grupo") {
+      const grupo = this.grupos.get(String(recibo.grupo));
+      if (grupo) this._difundirGrupo(grupo, dto, nombre);
+    } else if (recibo.tipo === "privado") {
+      for (const destinatario of new Set([recibo.origen, recibo.destino].map(clave))) {
+        const conectado = this.conectados.get(destinatario);
+        if (conectado && (destinatario === quien || !this._hayBloqueo(nombre, conectado.nombre))) this._enviar(conectado.canal, dto, conectado.nombre);
+      }
+    } else {
+      this._difundir(dto, nombre);
+    }
+  }
+
+  // al (re)conectarse, la persona recibe las reacciones que ya tenian sus mensajes
+  enviarReaccionesA(nombre) {
+    const receptor = this.conectados.get(clave(nombre));
+    if (!receptor) return;
+    for (const recibo of this.recibos.values()) {
+      if (!recibo.participantes.has(clave(nombre))) continue;
+      for (const { nombre: quien, emoji } of recibo.reacciones.values()) {
+        if (clave(quien) !== clave(nombre) && this._hayBloqueo(quien, nombre)) continue;
+        this._enviar(receptor.canal, this._dtoReaccion(quien, recibo.mensajeId, emoji), receptor.nombre);
+      }
+    }
+  }
+
+  _dtoReaccion(origen, mensajeId, emoji) {
+    return new MensajeDTO({ tipo: "reaccion", origen, mensajeId, texto: emoji });
   }
 
   // ---- bloqueos ----
